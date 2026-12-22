@@ -1,37 +1,31 @@
 {% load static %}
-<title>Login</title>
-
-<link rel="stylesheet" href="{% static 'css/login.css' %}">
-
-<div class="container">
-    <div class="login-container">
-        <div class="logo">
-            <h1>Ksa Server</h1>
-        </div>
-        
-        {% if error %}
-        <div class="error-message">
-           {{ error }}
-        </div>
-        {% endif %}
-        
-        <form method="post" action="{% url 'index.index' %}">
-            {% csrf_token %}
-            <div class="form-group">
-                <label for="username">Usuario</label>
-                <div class="input-with-icon">
-
-                    <input type="text" id="username" name="user" required placeholder="Usuario">
-                </div>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HomeServer</title>
+    <link rel="stylesheet" href="{% static 'css/login.css' %}">
+</head>
+<body>
+    <div class="container">
+        <div class="login-container home-card">
+            <div class="logo">
+                <h1>HomeServer</h1>
+                <p class="subtitle">Tu servidor personal de archivos</p>
             </div>
-            
-            <button type="submit" class="btn-login">
-                Iniciar Sesión
-            </button>
-        </form>
-        
-        <div class="catalogos-link">
-            <a href="{% url 'catalogos' %}">Ver Catálogos Disponibles</a>
+
+            <p class="description">
+                Explora, reproduce y descarga tus archivos desde un solo lugar.
+                Accede a tus carpetas de forma simple y rápida desde tu red local.
+            </p>
+
+            <a href="{% url 'files.index' %}" class="btn-login btn-link">Empezar a navegar</a>
+
+            <div class="copyright">
+                &copy; azuredvl
+            </div>
         </div>
     </div>
-</div>
+</body>
+</html>

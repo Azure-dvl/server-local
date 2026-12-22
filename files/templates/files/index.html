@@ -3,12 +3,9 @@
 
 <link rel="stylesheet" href="{% static 'css/files.css' %}">
 
-
-<!-- Logout Form -->
-<form method="post" action="{% url 'files.index' %}" style="margin-bottom: 20px;">
-    {% csrf_token %}
-    <input type="submit" value="Logout" />
-</form>
+<div style="margin-bottom: 20px;">
+    <a href="{% url 'index.index' %}" class="btn-back">← Inicio</a>
+</div>
 
 <!-- Breadcrumbs (ruta de navegación) -->
 <div class="breadcrumbs">

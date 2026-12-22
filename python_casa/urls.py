@@ -24,7 +24,5 @@ urlpatterns = [
     path("", views.IndexView.as_view(), name="index.index"),
     path("files/", include("files.urls")),
     path("api/files/", include("files.urls_api")),
-    path("users/", include("users.urls")),
-    path("catalogos/", include("catalogos.urls")),
     path("admin/", admin.site.urls),
 ]

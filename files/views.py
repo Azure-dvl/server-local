@@ -4,10 +4,9 @@ import re
 from shlex import quote
 import time
 import zipfile
-from django.shortcuts import render, redirect, get_object_or_404
+from django.shortcuts import render, get_object_or_404
 from django.http import HttpResponse, JsonResponse, FileResponse, Http404
 from django.views.generic import TemplateView
-from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 
 import os, json
@@ -15,20 +14,12 @@ import os, json
 from python_casa import settings
 
 from .models import File, Server
-from users.models import User
 
 
 # Create your views here.
 class FileListView(TemplateView):
 
     def get(self, request):
-        username = request.COOKIES.get("user")
-        if not username:
-            return redirect("index.index")
-        user = User.objects.filter(username=username).first()
-        if user.expiration < timezone.now():
-            return redirect("index.index")
-
         parent_id = request.GET.get("file")
         current_folder = None
         breadcrumbs = []
@@ -68,11 +59,6 @@ class FileListView(TemplateView):
         breadcrumbs.insert(0, {"name": "Inicio", "id": None})
 
         return breadcrumbs
-
-    def post(self, request):
-        response = redirect("index.index")
-        response.delete_cookie("user")
-        return response
 
 
 def download(request, id):

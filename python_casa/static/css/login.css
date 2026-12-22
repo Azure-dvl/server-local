@@ -9,70 +9,40 @@
     border-radius: 20px;
     box-shadow: 0 15px 35px rgba(0, 0, 0, 0.1);
     width: 100%;
-    max-width: 400px;
+    max-width: 480px;
     padding: 40px;
     backdrop-filter: blur(10px);
 }
 
 .logo {
     text-align: center;
-    margin-bottom: 30px;
-}
-
-.logo i {
-    font-size: 50px;
-    color: #667eea;
-    margin-bottom: 10px;
+    margin-bottom: 24px;
 }
 
 .logo h1 {
-    color: #333;
-    font-size: 28px;
-    font-weight: 300;
-}
-
-.form-group {
-    margin-bottom: 20px;
-}
-
-.form-group label {
-    display: block;
+    color: #1f2937;
+    font-size: 36px;
+    font-weight: 700;
     margin-bottom: 8px;
-    color: #555;
-    font-weight: 500;
 }
 
-.input-with-icon {
-    position: relative;
+.subtitle {
+    color: #5b6472;
+    font-size: 15px;
 }
 
-.input-with-icon i {
-    position: absolute;
-    left: 15px;
-    top: 50%;
-    transform: translateY(-50%);
-    color: #999;
-}
-
-.input-with-icon input {
-    width: 100%;
-    padding: 15px 15px 15px 45px;
-    border: 2px solid #e1e5e9;
-    border-radius: 10px;
-    font-size: 16px;
-    transition: all 0.3s ease;
-}
-
-.input-with-icon input:focus {
-    border-color: #667eea;
-    outline: none;
-    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+.description {
+    color: #4b5563;
+    line-height: 1.7;
+    text-align: center;
+    margin-bottom: 28px;
+    font-size: 15px;
 }
 
 .btn-login {
     width: 100%;
     padding: 15px;
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background: linear-gradient(135deg, #3755da 0%, #1f2a6d 100%);
     color: white;
     border: none;
     border-radius: 10px;
@@ -80,37 +50,25 @@
     font-weight: 600;
     cursor: pointer;
     transition: all 0.3s ease;
+    display: inline-block;
+    text-align: center;
+    text-decoration: none;
 }
 
 .btn-login:hover {
     transform: translateY(-2px);
-    box-shadow: 0 5px 15px rgba(102, 126, 234, 0.3);
+    box-shadow: 0 5px 15px rgba(55, 85, 218, 0.3);
 }
 
-.catalogos-link {
+.btn-link {
+    margin-top: 4px;
+}
+
+.copyright {
+    margin-top: 24px;
     text-align: center;
-    margin-top: 20px;
-}
-
-.catalogos-link a {
-    color: #667eea;
-    text-decoration: none;
-    font-weight: 500;
-    transition: color 0.3s ease;
-}
-
-.catalogos-link a:hover {
-    color: #764ba2;
-}
-
-.error-message {
-    background: #fee;
-    color: #c33;
-    padding: 10px;
-    border-radius: 5px;
-    margin-bottom: 20px;
-    text-align: center;
-    border: 1px solid #fcc;
+    color: #6b7280;
+    font-size: 13px;
 }
 
 .container {

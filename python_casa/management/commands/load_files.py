@@ -1,13 +1,9 @@
 import json
-from os import path, listdir, stat
-import pprint
+from os import path, listdir
 
 import requests
+from django.conf import settings
 from django.core.management.base import BaseCommand
-
-folders = [
-    "/run/media/azure/Azure/",  # Path to your files
-]
 
 
 class FSMapper:
@@ -79,11 +75,17 @@ class Command(BaseCommand):
     help = "Carga los archivos del server"
 
     def handle(self, *args, **options):
+        folders = getattr(settings, "INDEX_PATHS", [])
+        server_name = getattr(settings, "INDEX_SERVER_NAME", "local")
+        api_base = getattr(settings, "INDEX_API_BASE", "http://localhost:8000").rstrip("/")
+
+        if not folders:
+            self.stderr.write("No hay rutas configuradas. Define INDEX_PATHS en .env")
+            return
+
         # Obtener archivos existentes en la base de datos
         try:
-            response = requests.get(
-                "http://localhost:8000/api/files/list/"
-            )  # [your ip:port]/api/files/list
+            response = requests.get(f"{api_base}/api/files/list/")
             existing_files = response.json() if response.status_code == 200 else []
             existing_paths = {f["path"] for f in existing_files}
         except requests.exceptions.RequestException as e:
@@ -103,16 +105,16 @@ class Command(BaseCommand):
                 current = stack.pop()
                 if current["type"] == "file" and current["path"] not in existing_paths:
                     new_files.append(current)
-                stack.extend(current["files"])
+                stack.extend(current.get("files", []))
 
         # Enviar solo nuevos archivos si existen
         if new_files:
             print(f"Encontrados {len(new_files)} nuevos archivos. Subiendo...")
             response = requests.post(
-                "http://localhost:8000/api/files/create/",  # [your ip:port]/api/files/list
+                f"{api_base}/api/files/create/",
                 json={
-                    "server": "localhsot",  # your ip
-                    "files": r,  # Enviamos la estructura completa, no solo los nuevos
+                    "server": server_name,
+                    "files": r,  # Enviamos la estructura completa
                 },
             )
             print(f"Respuesta del servidor: {response.status_code}")
@@ -122,4 +124,13 @@ class Command(BaseCommand):
         # Guardar output completo localmente (opcional)
         with open("./out.json", "w+") as file:
             file.write(json.dumps(r))
-            pprint.pprint(r)
+            pprint_safe(r)
+
+
+def pprint_safe(data):
+    try:
+        from pprint import pprint
+
+        pprint(data)
+    except Exception:
+        print(data)

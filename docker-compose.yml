@@ -1,0 +1,14 @@
+services:
+  web:
+    build: .
+    container_name: homeserver
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      - ./:/app
+      - ./media:/app/media
+      # Mount the host folders you want to index into /data (or adjust INDEX_PATHS)
+      - /:/data:ro
+    restart: unless-stopped

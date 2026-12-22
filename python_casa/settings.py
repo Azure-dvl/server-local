@@ -16,17 +16,41 @@ from pathlib import Path
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# Load local .env file (simple parser, no external dependency)
+ENV_PATH = BASE_DIR / ".env"
+if ENV_PATH.exists():
+    for raw_line in ENV_PATH.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _env_list(name: str, default: list[str] | None = None) -> list[str]:
+    value = os.environ.get(name)
+    if value is None:
+        return default or []
+    return [item.strip() for item in value.split(",") if item.strip()]
+
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-c_hft$lt=xmyzstq(sld+)-a1l^z7$fzgf2$8!f0g8m4w5l7ce"
+SECRET_KEY = os.environ.get("SECRET_KEY", "django-insecure-change-me")
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = _env_bool("DEBUG", True)
 
-ALLOWED_HOSTS = ["localhost"]
+ALLOWED_HOSTS = _env_list("ALLOWED_HOSTS", ["localhost", "127.0.0.1"])
 
 
 # Application definition
@@ -34,8 +58,6 @@ ALLOWED_HOSTS = ["localhost"]
 INSTALLED_APPS = [
     "python_casa",
     "files",
-    "users",
-    "catalogos",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -141,3 +163,8 @@ os.makedirs(os.path.join(MEDIA_ROOT, "zips"), exist_ok=True)
 
 # admin login
 LOGIN_URL = "/admin/login/"
+
+# File indexing config (used by load_files command)
+INDEX_PATHS = _env_list("INDEX_PATHS", ["/data"])
+INDEX_SERVER_NAME = os.environ.get("INDEX_SERVER_NAME", "local")
+INDEX_API_BASE = os.environ.get("INDEX_API_BASE", "http://localhost:8000")
