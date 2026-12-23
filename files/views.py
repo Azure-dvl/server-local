@@ -294,6 +294,17 @@ def _is_editable_text(file_obj: File) -> bool:
     return (not file_obj.is_folder) and ext in TEXT_EDITABLE_EXTS
 
 
+def _adjust_folder_sizes(folder: File | None, delta: int):
+    # Propagate size delta up the folder chain.
+    if not delta or not folder:
+        return
+    cur = folder
+    while cur:
+        cur.file_size = max(0, (cur.file_size or 0) + delta)
+        cur.save(update_fields=["file_size"])
+        cur = cur.parent
+
+
 @require_GET
 def file_content(request, id):
     file_obj = get_object_or_404(File, pk=id, is_folder=False)
@@ -341,9 +352,11 @@ def save_file_content(request, id):
         if getattr(e, "errno", None) == 30:
             return JsonResponse({"error": "El sistema de archivos está en solo lectura. Quita ':ro' del volumen en docker-compose para permitir edición."}, status=403)
         return JsonResponse({"error": f"No se pudo guardar el archivo: {e}"}, status=500)
+    old_size = file_obj.file_size or 0
     file_obj.file_size = os.path.getsize(file_obj.path)
     file_obj.last_modified = os.path.getmtime(file_obj.path)
     file_obj.save()
+    _adjust_folder_sizes(file_obj.parent, (file_obj.file_size or 0) - old_size)
     return JsonResponse({"ok": True, "id": file_obj.id, "name": file_obj.name, "size": file_obj.file_size})
 
 
@@ -420,12 +433,7 @@ def upload_file(request):
 
     # Update parent folder sizes (best effort)
     delta = stat_size - old_size
-    if delta:
-        cur = parent
-        while cur:
-            cur.file_size = max(0, (cur.file_size or 0) + delta)
-            cur.save(update_fields=["file_size"])
-            cur = cur.parent
+    _adjust_folder_sizes(parent, delta)
 
     return JsonResponse({"ok": True, "id": file_obj.id, "name": file_obj.name, "size": file_obj.file_size})
 
@@ -518,8 +526,11 @@ def delete_item(request, id):
             return JsonResponse({"error": "El sistema de archivos está en solo lectura. Quita ':ro' del volumen para permitir eliminar."}, status=403)
         return JsonResponse({"error": f"No se pudo eliminar: {e}"}, status=500)
 
+    parent_obj = file_obj.parent
+    removed_size = file_obj.file_size or 0
     parent_id = file_obj.parent_id
     file_obj.delete()  # cascade removes children
+    _adjust_folder_sizes(parent_obj, -removed_size)
     return JsonResponse({"ok": True, "deleted_id": id, "parent_id": parent_id})
 
 @csrf_exempt
@@ -603,3 +614,77 @@ def cleanup_orphaned_files():
         if not os.path.exists(file.path):
             print(f"Eliminando archivo huérfano: {file.path}")
             file.delete()
+
+
+@csrf_exempt
+@require_POST
+def create_text_file(request):
+    """Create a new .md or .txt file in a specific folder."""
+    try:
+        payload = json.loads(request.body.decode("utf-8") or "{}")
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "JSON inválido"}, status=400)
+
+    parent_id = payload.get("parent")
+    if not parent_id:
+        return JsonResponse({"error": "La creación en Inicio está deshabilitada. Entra a una carpeta."}, status=400)
+
+    parent = get_object_or_404(File, pk=parent_id, is_folder=True)
+    parent_dir = _ensure_parent_dir(parent)
+
+    raw_name = (payload.get("name") or "").strip()
+    ext = (payload.get("ext") or ".md").strip().lower()
+    if ext not in {".md", ".txt"}:
+        return JsonResponse({"error": "Solo se pueden crear archivos .md o .txt"}, status=400)
+
+    if not raw_name:
+        raw_name = "nuevo" + ext
+
+    # If user included extension, normalize/check it
+    base_name = _safe_filename(raw_name)
+    if not base_name:
+        return JsonResponse({"error": "Nombre inválido"}, status=400)
+
+    root, current_ext = os.path.splitext(base_name)
+    if current_ext:
+        if current_ext.lower() not in {".md", ".txt"}:
+            return JsonResponse({"error": "La extensión debe ser .md o .txt"}, status=400)
+        ext = current_ext.lower()
+        base_name = root
+    base_name = _safe_filename(base_name)
+    if not base_name:
+        return JsonResponse({"error": "Nombre inválido"}, status=400)
+
+    final_name = base_name + ext
+    dest_path = os.path.join(parent_dir, final_name)
+    if not _is_within_allowed(dest_path):
+        return JsonResponse({"error": "Ruta no permitida"}, status=403)
+
+    if os.path.exists(dest_path) or File.objects.filter(parent=parent, name=final_name, is_folder=False).exists():
+        return JsonResponse({"conflict": True, "error": f"Ya existe un archivo llamado '{final_name}'."}, status=409)
+
+    try:
+        with open(dest_path, "x", encoding="utf-8", newline="") as fh:
+            fh.write("")
+    except FileExistsError:
+        return JsonResponse({"conflict": True, "error": f"Ya existe un archivo llamado '{final_name}'."}, status=409)
+    except PermissionError:
+        return JsonResponse({"error": "No hay permisos para crear archivos en esta carpeta (montaje de solo lectura)."}, status=403)
+    except OSError as e:
+        if getattr(e, "errno", None) == 30:
+            return JsonResponse({"error": "El sistema de archivos está en solo lectura. Quita ':ro' del volumen para permitir crear archivos."}, status=403)
+        return JsonResponse({"error": f"No se pudo crear el archivo: {e}"}, status=500)
+
+    stat_size = os.path.getsize(dest_path)
+    stat_mtime = os.path.getmtime(dest_path)
+    file_obj = File.objects.create(
+        server=parent.server,
+        is_folder=False,
+        name=final_name,
+        file_size=stat_size,
+        last_modified=stat_mtime,
+        path=dest_path,
+        parent=parent,
+    )
+    _adjust_folder_sizes(parent, stat_size)
+    return JsonResponse({"ok": True, "id": file_obj.id, "name": file_obj.name, "size": file_obj.file_size})

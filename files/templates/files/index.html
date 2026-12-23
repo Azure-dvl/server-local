@@ -31,6 +31,10 @@
         </div>
         <div class="topbar-right">
             {% if can_upload %}
+            <button type="button" class="btn-secondary" id="btnOpenCreateText">
+                <span class="material-icons" aria-hidden="true">note_add</span>
+                <span>Nuevo .md/.txt</span>
+            </button>
             <button type="button" class="btn-primary" id="btnOpenUpload">
                 <span class="material-icons" aria-hidden="true">upload_file</span>
                 <span>Subir archivo</span>
@@ -270,6 +274,41 @@
     </div>
 </div>
 
+<!-- Modal crear archivo de texto -->
+<div id="createTextModal" class="modal-overlay" aria-hidden="true">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3><span class="material-icons" aria-hidden="true">note_add</span> Crear archivo</h3>
+            <button type="button" class="icon-btn close-modal-btn" onclick="closeCreateTextModal()" aria-label="Cerrar">
+                <span class="material-icons">close</span>
+            </button>
+        </div>
+        <div class="modal-body">
+            {% if can_upload %}
+            <p class="modal-help">Se creará dentro de <strong>{{ current_folder.name }}</strong></p>
+            <form id="createTextForm">
+                <label class="field-label" for="newTextFileName">Nombre</label>
+                <input type="text" id="newTextFileName" class="text-input" placeholder="ej: notas" required>
+                <label class="field-label" for="newTextFileExt" style="margin-top:10px;">Tipo</label>
+                <select id="newTextFileExt" class="text-input">
+                    <option value=".md">Markdown (.md)</option>
+                    <option value=".txt">Texto (.txt)</option>
+                </select>
+                <div class="modal-actions">
+                    <button type="button" class="btn-secondary" onclick="closeCreateTextModal()">Cancelar</button>
+                    <button type="submit" class="btn-primary" id="createTextSubmitBtn">
+                        <span class="material-icons" aria-hidden="true">add</span>
+                        <span>Crear</span>
+                    </button>
+                </div>
+            </form>
+            {% else %}
+            <p>Entra a una carpeta para crear archivos.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
 <!-- Modal renombrar -->
 <div id="renameModal" class="modal-overlay" aria-hidden="true">
     <div class="modal-card">
@@ -328,7 +367,7 @@
             </div>
             <div class="modal-actions">
                 <button type="button" class="btn-secondary" onclick="closeEditorModal()">Cerrar</button>
-                <button type="button" class="btn-primary" onclick="saveEditorContent()">
+                <button type="button" class="btn-primary" id="editorSaveBtn" onclick="saveEditorContent()">
                     <span class="material-icons" aria-hidden="true">save</span>
                     <span>Guardar</span>
                 </button>
@@ -788,11 +827,22 @@
         currentEditorFileId = null;
     }
 
+    function setEditorSaving(isSaving) {
+        const btn = document.getElementById('editorSaveBtn');
+        if (!btn) return;
+        btn.disabled = isSaving;
+        btn.classList.toggle('is-loading', isSaving);
+        btn.innerHTML = isSaving
+            ? '<span class="spinner" aria-hidden="true"></span><span>Guardando...</span>'
+            : '<span class="material-icons" aria-hidden="true">save</span><span>Guardar</span>';
+    }
+
     async function saveEditorContent() {
         if (!currentEditorFileId) return;
         const content = document.getElementById('editorTextarea').value;
         const status = document.getElementById('editorStatus');
         status.textContent = 'Guardando...';
+        setEditorSaving(true);
         try {
             const resp = await fetch(`/files/item/${currentEditorFileId}/save/`, {
                 method: 'POST',
@@ -810,18 +860,69 @@
         } catch (err) {
             status.textContent = 'Error al guardar';
             showStatus(err.message || 'Error al guardar', 'error');
+        } finally {
+            setEditorSaving(false);
         }
     }
 
     document.getElementById('editorTextarea').addEventListener('input', updatePreview);
 
+    // ---------- Create text file (.md/.txt) ----------
+    const createTextBtn = document.getElementById('btnOpenCreateText');
+    const createTextForm = document.getElementById('createTextForm');
+
+    function openCreateTextModal() {
+        if (!createTextForm) return;
+        createTextForm.reset();
+        document.getElementById('newTextFileExt').value = '.md';
+        openModal('createTextModal');
+        setTimeout(() => document.getElementById('newTextFileName').focus(), 50);
+    }
+    function closeCreateTextModal() { closeModal('createTextModal'); }
+
+    if (createTextBtn) {
+        createTextBtn.addEventListener('click', openCreateTextModal);
+    }
+
+    if (createTextForm) {
+        createTextForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const name = document.getElementById('newTextFileName').value.trim();
+            const ext = document.getElementById('newTextFileExt').value;
+            const submitBtn = document.getElementById('createTextSubmitBtn');
+            if (!name) return;
+            submitBtn.disabled = true;
+            submitBtn.classList.add('is-loading');
+            submitBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span><span>Creando...</span>';
+            try {
+                const resp = await fetch("{% url 'files.create_text' %}", {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
+                    body: JSON.stringify({ parent: {{ current_folder.id|default:'null' }}, name, ext })
+                });
+                const data = await resp.json().catch(() => ({}));
+                if (!resp.ok || data.error) throw new Error(data.error || 'No se pudo crear el archivo');
+                closeCreateTextModal();
+                showStatus('Archivo creado.', 'success');
+                setTimeout(() => window.location.reload(), 400);
+            } catch (err) {
+                showStatus(err.message || 'Error al crear archivo', 'error');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.classList.remove('is-loading');
+                submitBtn.innerHTML = '<span class="material-icons" aria-hidden="true">add</span><span>Crear</span>';
+            }
+        });
+    }
+
     // ---------- Modal close handlers ----------
     window.addEventListener('click', function(event) {
-        const overlays = ['videoModal', 'uploadModal', 'conflictModal', 'renameModal', 'editorModal'];
+        const overlays = ['videoModal', 'uploadModal', 'conflictModal', 'renameModal', 'editorModal', 'createTextModal'];
         overlays.forEach(id => {
             const modal = document.getElementById(id);
             if (event.target === modal) {
                 if (id === 'videoModal') closeVideoModal();
+                else if (id === 'conflictModal') closeConflictModal();
                 else closeModal(id);
             }
         });
@@ -834,6 +935,7 @@
             closeConflictModal();
             closeRenameModal();
             closeEditorModal();
+            closeCreateTextModal();
         }
     });
 
