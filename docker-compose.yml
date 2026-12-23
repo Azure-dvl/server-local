@@ -10,5 +10,5 @@ services:
       - ./:/app
       - ./media:/app/media
       # Mount the host folders you want to index into /data (or adjust INDEX_PATHS)
-      - /:/data:ro
+      - /:/data
     restart: unless-stopped

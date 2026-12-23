@@ -4,19 +4,51 @@ import re
 from shlex import quote
 import time
 import zipfile
-from django.shortcuts import render, get_object_or_404
+from django.shortcuts import render, get_object_or_404, redirect
 from django.http import HttpResponse, JsonResponse, FileResponse, Http404
 from django.views.generic import TemplateView
 from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_GET, require_POST
+from django.utils.text import get_valid_filename
+from django.conf import settings
 
 import os, json
-
-from python_casa import settings
+import shutil
 
 from .models import File, Server
 
+TEXT_EDITABLE_EXTS = {'.md', '.txt'}
+
 
 # Create your views here.
+def _resolve_root_children():
+    """When multiple INDEX_PATHS are indexed, hide synthetic top-level roots and show their children."""
+    roots = File.objects.filter(parent__isnull=True, is_folder=True).order_by("name")
+    root_files = File.objects.filter(parent__isnull=True, is_folder=False).order_by("name")
+    if not roots.exists():
+        return File.objects.none(), root_files
+
+    index_paths = getattr(settings, "INDEX_PATHS", []) or []
+    normalized = {str(p).rstrip("/") for p in index_paths}
+    root_paths = {str(r.path).rstrip("/") for r in roots if r.path}
+
+    # If roots correspond to configured index paths (common case: single folder like /public),
+    # show their children directly so users land in Documents/Movies/... instead of seeing "public/".
+    if normalized and root_paths and root_paths.issubset(normalized):
+        folders = File.objects.filter(parent__in=roots, is_folder=True).order_by("name")
+        files = File.objects.filter(parent__in=roots, is_folder=False).order_by("name")
+        return folders, files
+
+    # Fallback: single root folder with no root files (common "indexed one folder" case)
+    if roots.count() == 1 and not root_files.exists():
+        only_root = roots.first()
+        folders = File.objects.filter(parent=only_root, is_folder=True).order_by("name")
+        files = File.objects.filter(parent=only_root, is_folder=False).order_by("name")
+        return folders, files
+
+    return roots.order_by("name"), root_files
+
+
 class FileListView(TemplateView):
 
     def get(self, request):
@@ -27,21 +59,25 @@ class FileListView(TemplateView):
         # Obtener la carpeta actual y construir breadcrumbs
         if parent_id:
             try:
-                current_folder = File.objects.get(id=parent_id)
+                current_folder = File.objects.get(id=parent_id, is_folder=True)
                 # Construir breadcrumbs (ruta de navegación)
                 breadcrumbs = self.get_breadcrumbs(current_folder)
             except File.DoesNotExist:
-                pass
+                parent_id = None
 
         # Obtener carpetas y archivos por separado
-        folders = File.objects.filter(parent=parent_id, is_folder=True).order_by("name")
-        files = File.objects.filter(parent=parent_id, is_folder=False).order_by("name")
+        if parent_id:
+            folders = File.objects.filter(parent=current_folder, is_folder=True).order_by("name")
+            files = File.objects.filter(parent=current_folder, is_folder=False).order_by("name")
+        else:
+            folders, files = _resolve_root_children()
 
         context = {
             "folders": folders,
             "files": files,
             "current_folder": current_folder,
             "breadcrumbs": breadcrumbs,
+            "can_upload": bool(current_folder and current_folder.path),
         }
 
         return render(request, "files/index.html", context)
@@ -51,8 +87,11 @@ class FileListView(TemplateView):
         breadcrumbs = []
         current = folder
 
+        # Skip configured root folders in breadcrumbs too (keeps nav clean when /public is the index root)
+        index_paths = {str(p).rstrip("/") for p in (getattr(settings, "INDEX_PATHS", []) or [])}
         while current:
-            breadcrumbs.insert(0, {"name": current.name, "id": current.id})
+            if str(current.path).rstrip("/") not in index_paths:
+                breadcrumbs.insert(0, {"name": current.name, "id": current.id})
             current = current.parent
 
         # Agregar la raíz al principio
@@ -137,65 +176,351 @@ def download_folder(request, id):
 
     # Verificar si la carpeta ya tiene un ZIP generado (cache)
     zip_dir = os.path.join(settings.MEDIA_ROOT, "zips")
-    if not os.path.exists(zip_dir):
-        os.makedirs(zip_dir)
+    os.makedirs(zip_dir, exist_ok=True)
 
     zip_path = os.path.join(zip_dir, f"{folder.id}.zip")
 
     # Si el ZIP existe y es reciente (menos de 1 hora), usarlo
     if os.path.exists(zip_path) and (time.time() - os.path.getmtime(zip_path)) < 3600:
         response = FileResponse(open(zip_path, "rb"), content_type="application/zip")
-        response["Content-Disposition"] = (
-            f'attachment; filename="{quote(folder.name)}.zip"'
-        )
+        response["Content-Disposition"] = f'attachment; filename="{quote(folder.name)}.zip"'
         return response
 
-    # Si no existe o es viejo, crear uno nuevo
-    # Usar un enfoque más eficiente para carpetas grandes
-    from django.http import StreamingHttpResponse
+    # Crear ZIP temporal y mover a cache
     import tempfile
 
-    # Crear un archivo temporal
-    with tempfile.NamedTemporaryFile(delete=False) as tmp:
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".zip") as tmp:
         tmp_zip_path = tmp.name
 
     try:
         with zipfile.ZipFile(tmp_zip_path, "w", zipfile.ZIP_DEFLATED) as zip_file:
-            # Función recursiva para agregar archivos al ZIP
             def add_files_to_zip(folder_id, base_path=""):
                 items = File.objects.filter(parent_id=folder_id)
                 for item in items:
-                    if not item.is_folder and os.path.exists(item.path):
-                        # Calcular la ruta relativa en el ZIP
+                    if not item.is_folder and item.path and os.path.exists(item.path):
                         arcname = os.path.join(base_path, item.name)
                         zip_file.write(item.path, arcname)
                     elif item.is_folder:
-                        # Llamar recursivamente para subcarpetas
                         add_files_to_zip(item.id, os.path.join(base_path, item.name))
 
-            # Comenzar desde la carpeta actual
             add_files_to_zip(folder.id, "")
 
-        # Mover el archivo temporal a la ubicación de caché
-        # if os.path.exists(zip_path):
-        #     os.remove(zip_path)
-        # os.rename(tmp_zip_path, zip_path)
+        # Persistir cache
+        if os.path.exists(zip_path):
+            os.remove(zip_path)
+        shutil.move(tmp_zip_path, zip_path)
 
-        # Servir el archivo
-        response = FileResponse(
-            open(tmp_zip_path, "rb"), content_type="application/zip"
-        )
-        response["Content-Disposition"] = (
-            f'attachment; filename="{quote(folder.name)}.zip"'
-        )
+        response = FileResponse(open(zip_path, "rb"), content_type="application/zip")
+        response["Content-Disposition"] = f'attachment; filename="{quote(folder.name)}.zip"'
         return response
 
-    except Exception as e:
-        # Limpiar en caso de error
+    except Exception:
         if os.path.exists(tmp_zip_path):
             os.remove(tmp_zip_path)
-        raise e
+        raise
 
+
+# ---------------------------
+# Helpers for file management
+# ---------------------------
+
+def _norm(path_str: str) -> str:
+    return os.path.realpath(os.path.abspath(path_str))
+
+
+def _allowed_roots():
+    roots = []
+    # Prefer configured index paths; fallback to DB root folder paths.
+    for p in (getattr(settings, "INDEX_PATHS", []) or []):
+        if p:
+            roots.append(_norm(p))
+    if not roots:
+        for f in File.objects.filter(parent__isnull=True, is_folder=True).exclude(path__isnull=True).exclude(path=""):
+            roots.append(_norm(f.path))
+    # unique
+    out = []
+    seen = set()
+    for r in roots:
+        if r not in seen:
+            out.append(r)
+            seen.add(r)
+    return out
+
+
+def _is_within_allowed(path_str: str) -> bool:
+    if not path_str:
+        return False
+    target = _norm(path_str)
+    for root in _allowed_roots():
+        try:
+            common = os.path.commonpath([target, root])
+        except ValueError:
+            continue
+        if common == root:
+            return True
+    return False
+
+
+def _ensure_parent_dir(folder: File):
+    if not folder or not folder.is_folder or not folder.path:
+        raise Http404("Carpeta inválida")
+    if not _is_within_allowed(folder.path):
+        raise Http404("Ruta no permitida")
+    if not os.path.isdir(folder.path):
+        raise Http404("La carpeta no existe en disco")
+    return _norm(folder.path)
+
+
+def _unique_name(directory: str, filename: str) -> str:
+    base, ext = os.path.splitext(filename)
+    candidate = filename
+    n = 1
+    while os.path.exists(os.path.join(directory, candidate)):
+        candidate = f"{base} ({n}){ext}"
+        n += 1
+    return candidate
+
+
+def _safe_filename(name: str) -> str:
+    name = (name or "").strip().replace("\\", "/").split("/")[-1]
+    name = get_valid_filename(name)
+    if not name or name in {".", ".."}:
+        return ""
+    return name
+
+
+def _is_editable_text(file_obj: File) -> bool:
+    ext = os.path.splitext((file_obj.name or "").rstrip("/"))[1].lower()
+    return (not file_obj.is_folder) and ext in TEXT_EDITABLE_EXTS
+
+
+@require_GET
+def file_content(request, id):
+    file_obj = get_object_or_404(File, pk=id, is_folder=False)
+    if not _is_editable_text(file_obj):
+        return JsonResponse({"error": "Solo se pueden editar archivos .md o .txt"}, status=400)
+    if not file_obj.path or not os.path.exists(file_obj.path):
+        return JsonResponse({"error": "El archivo no existe en disco"}, status=404)
+    if not _is_within_allowed(file_obj.path):
+        return JsonResponse({"error": "Ruta no permitida"}, status=403)
+    # limit size for editor (5MB)
+    if os.path.getsize(file_obj.path) > 5 * 1024 * 1024:
+        return JsonResponse({"error": "Archivo demasiado grande para editar en el navegador (máx 5MB)"}, status=400)
+    with open(file_obj.path, "r", encoding="utf-8", errors="replace") as fh:
+        content = fh.read()
+    ext = os.path.splitext(file_obj.name)[1].lower().lstrip(".")
+    return JsonResponse({"id": file_obj.id, "name": file_obj.name, "ext": ext, "content": content})
+
+
+@csrf_exempt
+@require_POST
+def save_file_content(request, id):
+    file_obj = get_object_or_404(File, pk=id, is_folder=False)
+    if not _is_editable_text(file_obj):
+        return JsonResponse({"error": "Solo se pueden editar archivos .md o .txt"}, status=400)
+    if not file_obj.path or not _is_within_allowed(file_obj.path):
+        return JsonResponse({"error": "Ruta no permitida"}, status=403)
+    try:
+        payload = json.loads(request.body.decode("utf-8") or "{}")
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "JSON inválido"}, status=400)
+    content = payload.get("content", "")
+    if not isinstance(content, str):
+        return JsonResponse({"error": "Contenido inválido"}, status=400)
+    parent_dir = os.path.dirname(file_obj.path)
+    if not os.path.isdir(parent_dir):
+        return JsonResponse({"error": "La carpeta contenedora no existe"}, status=404)
+    tmp_path = file_obj.path + ".tmp_save"
+    try:
+        with open(tmp_path, "w", encoding="utf-8", newline="") as fh:
+            fh.write(content)
+        os.replace(tmp_path, file_obj.path)
+    except PermissionError:
+        return JsonResponse({"error": "No hay permisos para escribir este archivo (montaje de solo lectura)."}, status=403)
+    except OSError as e:
+        if getattr(e, "errno", None) == 30:
+            return JsonResponse({"error": "El sistema de archivos está en solo lectura. Quita ':ro' del volumen en docker-compose para permitir edición."}, status=403)
+        return JsonResponse({"error": f"No se pudo guardar el archivo: {e}"}, status=500)
+    file_obj.file_size = os.path.getsize(file_obj.path)
+    file_obj.last_modified = os.path.getmtime(file_obj.path)
+    file_obj.save()
+    return JsonResponse({"ok": True, "id": file_obj.id, "name": file_obj.name, "size": file_obj.file_size})
+
+
+@csrf_exempt
+@require_POST
+def upload_file(request):
+    """Upload file into a specific folder (disabled at root by UI and API)."""
+    parent_id = request.POST.get("parent")
+    if not parent_id:
+        return JsonResponse({"error": "La subida en Inicio está deshabilitada. Entra a una carpeta."}, status=400)
+    parent = get_object_or_404(File, pk=parent_id, is_folder=True)
+    parent_dir = _ensure_parent_dir(parent)
+
+    upload = request.FILES.get("file")
+    if not upload:
+        return JsonResponse({"error": "No se recibió ningún archivo"}, status=400)
+
+    original_name = _safe_filename(upload.name)
+    if not original_name:
+        return JsonResponse({"error": "Nombre de archivo inválido"}, status=400)
+
+    action = (request.POST.get("action") or "").strip().lower()  # '', overwrite, rename
+    dest_path = os.path.join(parent_dir, original_name)
+    if not _is_within_allowed(dest_path):
+        return JsonResponse({"error": "Ruta no permitida"}, status=403)
+
+    existing = File.objects.filter(parent=parent, name=original_name, is_folder=False).first()
+    if os.path.exists(dest_path) or existing:
+        if action not in {"overwrite", "rename"}:
+            return JsonResponse({
+                "conflict": True,
+                "message": f"Ya existe un archivo llamado '{original_name}' en esta carpeta.",
+                "name": original_name,
+            }, status=409)
+        if action == "rename":
+            original_name = _unique_name(parent_dir, original_name)
+            dest_path = os.path.join(parent_dir, original_name)
+            existing = File.objects.filter(parent=parent, name=original_name, is_folder=False).first()
+
+    # Save to disk (overwrite or new)
+    try:
+        with open(dest_path, "wb+") as dest:
+            for chunk in upload.chunks():
+                dest.write(chunk)
+    except PermissionError:
+        return JsonResponse({"error": "No hay permisos para escribir en la carpeta destino. Si usas Docker, monta la carpeta sin ':ro'."}, status=403)
+    except OSError as e:
+        if getattr(e, "errno", None) == 30:  # Read-only file system
+            return JsonResponse({"error": "La carpeta destino está en un volumen de solo lectura. Para subir archivos, monta la ruta con permisos de escritura (quita ':ro' en docker-compose)."}, status=403)
+        return JsonResponse({"error": f"No se pudo guardar el archivo en disco: {e}"}, status=500)
+
+    stat_size = os.path.getsize(dest_path)
+    stat_mtime = os.path.getmtime(dest_path)
+    old_size = existing.file_size if existing else 0
+    if existing:
+        file_obj = existing
+        file_obj.name = original_name
+        file_obj.path = dest_path
+        file_obj.file_size = stat_size
+        file_obj.last_modified = stat_mtime
+        file_obj.parent = parent
+        file_obj.server = parent.server
+        file_obj.save()
+    else:
+        file_obj = File.objects.create(
+            server=parent.server,
+            is_folder=False,
+            name=original_name,
+            file_size=stat_size,
+            last_modified=stat_mtime,
+            path=dest_path,
+            parent=parent,
+        )
+
+    # Update parent folder sizes (best effort)
+    delta = stat_size - old_size
+    if delta:
+        cur = parent
+        while cur:
+            cur.file_size = max(0, (cur.file_size or 0) + delta)
+            cur.save(update_fields=["file_size"])
+            cur = cur.parent
+
+    return JsonResponse({"ok": True, "id": file_obj.id, "name": file_obj.name, "size": file_obj.file_size})
+
+
+@csrf_exempt
+@require_POST
+def rename_item(request, id):
+    file_obj = get_object_or_404(File, pk=id)
+    try:
+        payload = json.loads(request.body.decode("utf-8") or "{}")
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "JSON inválido"}, status=400)
+    new_name_raw = payload.get("name", "")
+    new_name = _safe_filename(new_name_raw)
+    if not new_name:
+        return JsonResponse({"error": "Nombre inválido"}, status=400)
+    if not file_obj.path or not _is_within_allowed(file_obj.path):
+        return JsonResponse({"error": "Ruta no permitida"}, status=403)
+
+    old_path = file_obj.path
+    parent_dir = os.path.dirname(old_path.rstrip("/"))
+    fs_new_name = new_name.rstrip("/")
+    if not fs_new_name:
+        return JsonResponse({"error": "Nombre inválido"}, status=400)
+
+    new_path = os.path.join(parent_dir, fs_new_name)
+    if not _is_within_allowed(new_path):
+        return JsonResponse({"error": "Ruta no permitida"}, status=403)
+
+    # Conflict handling
+    if os.path.normcase(_norm(old_path)) != os.path.normcase(_norm(new_path)) and os.path.exists(new_path):
+        return JsonResponse({"conflict": True, "message": f"Ya existe '{fs_new_name}' en esta ubicación."}, status=409)
+
+    try:
+        if os.path.exists(old_path) and os.path.normcase(_norm(old_path)) != os.path.normcase(_norm(new_path)):
+            os.rename(old_path, new_path)
+    except PermissionError:
+        return JsonResponse({"error": "No hay permisos para renombrar en esta ruta (montaje de solo lectura)."}, status=403)
+    except OSError as e:
+        if getattr(e, "errno", None) == 30:
+            return JsonResponse({"error": "El sistema de archivos está en solo lectura. Quita ':ro' del volumen para permitir renombrar."}, status=403)
+        return JsonResponse({"error": f"No se pudo renombrar: {e}"}, status=500)
+
+    old_prefix = old_path
+    file_obj.name = fs_new_name + ("/" if file_obj.is_folder else "")
+    file_obj.path = new_path
+    if os.path.exists(new_path):
+        file_obj.last_modified = os.path.getmtime(new_path)
+        if not file_obj.is_folder:
+            try:
+                file_obj.file_size = os.path.getsize(new_path)
+            except OSError:
+                pass
+            # refresh mime/video flags by re-saving through model logic
+            file_obj.is_video = False
+            file_obj.mime_type = None
+        file_obj.save()
+    else:
+        file_obj.save()
+
+    # Update descendants paths for folders
+    if file_obj.is_folder:
+        descendants = File.objects.filter(path__startswith=old_prefix + os.sep)
+        for child in descendants:
+            child.path = new_path + child.path[len(old_prefix):]
+            child.save()
+
+    return JsonResponse({"ok": True, "id": file_obj.id, "name": file_obj.name})
+
+
+@csrf_exempt
+@require_POST
+def delete_item(request, id):
+    file_obj = get_object_or_404(File, pk=id)
+    target_path = file_obj.path
+    if not target_path or not _is_within_allowed(target_path):
+        return JsonResponse({"error": "Ruta no permitida"}, status=403)
+
+    # Delete from disk
+    try:
+        if os.path.exists(target_path):
+            if file_obj.is_folder:
+                shutil.rmtree(target_path)
+            else:
+                os.remove(target_path)
+    except PermissionError:
+        return JsonResponse({"error": "No hay permisos para eliminar en esta ruta (montaje de solo lectura)."}, status=403)
+    except OSError as e:
+        if getattr(e, "errno", None) == 30:
+            return JsonResponse({"error": "El sistema de archivos está en solo lectura. Quita ':ro' del volumen para permitir eliminar."}, status=403)
+        return JsonResponse({"error": f"No se pudo eliminar: {e}"}, status=500)
+
+    parent_id = file_obj.parent_id
+    file_obj.delete()  # cascade removes children
+    return JsonResponse({"ok": True, "deleted_id": id, "parent_id": parent_id})
 
 @csrf_exempt
 def createFiles(request):

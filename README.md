@@ -28,4 +28,4 @@ Con el servicio corriendo:
 docker compose exec web python manage.py load_files
 ```
 
-> Nota: en `docker-compose.yml` se monta el host en `/data` (solo lectura) como ejemplo. Ajusta el volumen y `INDEX_PATHS` según tus carpetas reales.
+> Nota: en `docker-compose.yml` se monta el host en `/data` como ejemplo. Ajusta el volumen y `INDEX_PATHS` según tus carpetas reales. Si quieres subir/editar/eliminar archivos desde la app, monta la carpeta con permisos de escritura (no uses `:ro`).

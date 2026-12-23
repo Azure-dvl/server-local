@@ -1,168 +1,860 @@
 {% load static %}
-<title>Sistema de Archivos</title>
-
-<link rel="stylesheet" href="{% static 'css/files.css' %}">
-
-<div style="margin-bottom: 20px;">
-    <a href="{% url 'index.index' %}" class="btn-back">← Inicio</a>
-</div>
-
-<!-- Breadcrumbs (ruta de navegación) -->
-<div class="breadcrumbs">
-    {% for crumb in breadcrumbs %}
-        {% if not forloop.first %}<span class="breadcrumb-separator">/</span>{% endif %}
-        {% if crumb.id %}
-            <a href="{% url 'files.index' %}?file={{ crumb.id }}">{{ crumb.name }}</a>
-        {% else %}
-            <a href="{% url 'files.index' %}">{{ crumb.name }}</a>
-        {% endif %}
-    {% endfor %}
-</div>
-
-<!-- Botón de Atrás -->
-{% if current_folder and current_folder.parent %}
-    <a href="{% url 'files.index' %}?file={{ current_folder.parent.id }}" class="btn-back">← Atrás</a>
-{% elif current_folder %}
-    <a href="{% url 'files.index' %}" class="btn-back">← Volver al Inicio</a>
-{% endif %}
-
-<!-- Carpeta actual -->
-{% if current_folder %}
-    <div class="current-folder">
-        📁 Carpeta actual: {{ current_folder.name }}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema de Archivos - HomeServer</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <link rel="stylesheet" href="{% static 'css/files.css' %}">
+</head>
+<body>
+<div class="page-shell">
+    <div class="topbar">
+        <div class="topbar-left">
+            <a href="{% url 'index.index' %}" class="btn-secondary">
+                <span class="material-icons" aria-hidden="true">home</span>
+                <span>Inicio</span>
+            </a>
+            {% if current_folder and current_folder.parent %}
+                <a href="{% url 'files.index' %}?file={{ current_folder.parent.id }}" class="btn-secondary">
+                    <span class="material-icons" aria-hidden="true">arrow_back</span>
+                    <span>Atrás</span>
+                </a>
+            {% elif current_folder %}
+                <a href="{% url 'files.index' %}" class="btn-secondary">
+                    <span class="material-icons" aria-hidden="true">arrow_back</span>
+                    <span>Volver</span>
+                </a>
+            {% endif %}
+        </div>
+        <div class="topbar-right">
+            {% if can_upload %}
+            <button type="button" class="btn-primary" id="btnOpenUpload">
+                <span class="material-icons" aria-hidden="true">upload_file</span>
+                <span>Subir archivo</span>
+            </button>
+            {% endif %}
+        </div>
     </div>
-{% endif %}
+
+    <!-- Breadcrumbs (ruta de navegación) -->
+    <div class="breadcrumbs">
+        <span class="material-icons breadcrumbs-home" aria-hidden="true">folder_open</span>
+        {% for crumb in breadcrumbs %}
+            {% if not forloop.first %}<span class="breadcrumb-separator">/</span>{% endif %}
+            {% if crumb.id %}
+                <a href="{% url 'files.index' %}?file={{ crumb.id }}">{{ crumb.name }}</a>
+            {% else %}
+                <a href="{% url 'files.index' %}">{{ crumb.name }}</a>
+            {% endif %}
+        {% endfor %}
+    </div>
+
+    <!-- Carpeta actual -->
+    {% if current_folder %}
+        <div class="current-folder">
+            <span class="material-icons" aria-hidden="true">folder</span>
+            <span>Carpeta actual: <strong>{{ current_folder.name }}</strong></span>
+        </div>
+    {% else %}
+        <div class="current-folder muted">
+            <span class="material-icons" aria-hidden="true">info</span>
+            <span>Vista raíz. La subida de archivos está deshabilitada aquí; entra a una carpeta.</span>
+        </div>
+    {% endif %}
+
+    <div id="statusMessage" class="status-message" style="display:none;"></div>
 
     <!-- Tabla de Carpetas -->
-{% if folders %}
-<table>
-    <thead>
-        <tr>
-            <th>Nombre</th>
-            <th>Tamaño</th>
-            <th>Acciones</th>
-        </tr>
-    </thead>
-    <tbody>
-        {% for folder in folders %}
-            <tr>
-                <td>
-                    <span class="folder-icon">📁</span>
-                    <a href="{% url 'files.index' %}?file={{ folder.id }}">{{ folder.name }}</a>
-                </td>
-                <td>{{ folder.file_size | filesizeformat }}</td>
-                <td>
-                    <a href="{% url 'download_folder' id=folder.id %}" class="btn-download">Descargar Carpeta</a>
-                </td>
-            </tr>
-        {% endfor %}
-    </tbody>
-</table>
-{% endif %}
+    {% if folders %}
+    <div class="panel">
+        <div class="panel-header">
+            <h2><span class="material-icons" aria-hidden="true">folder</span> Carpetas</h2>
+        </div>
+        <div class="table-wrap">
+            <table class="files-table">
+                <thead>
+                    <tr>
+                        <th>Nombre</th>
+                        <th class="col-size">Tamaño</th>
+                        <th class="col-actions">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for folder in folders %}
+                        <tr>
+                            <td class="name-cell" data-label="Nombre">
+                                <div class="name-main">
+                                    <span class="material-icons folder-icon" aria-hidden="true">folder</span>
+                                    <a class="item-link" href="{% url 'files.index' %}?file={{ folder.id }}">{{ folder.name }}</a>
+                                </div>
+                            </td>
+                            <td class="col-size" data-label="Tamaño">{{ folder.file_size | filesizeformat }}</td>
+                            <td class="col-actions" data-label="Acciones">
+                                <div class="actions">
+                                    <a href="{% url 'download_folder' id=folder.id %}" class="btn-chip" title="Descargar carpeta">
+                                        <span class="material-icons" aria-hidden="true">download</span>
+                                        <span class="btn-chip-text">Descargar</span>
+                                    </a>
+                                    <button type="button" class="btn-chip" onclick="openRenameModal({{ folder.id }}, '{{ folder.name|escapejs }}', true)" title="Renombrar carpeta">
+                                        <span class="material-icons" aria-hidden="true">drive_file_rename_outline</span>
+                                        <span class="btn-chip-text">Renombrar</span>
+                                    </button>
+                                    <button type="button" class="btn-chip danger" onclick="deleteItem({{ folder.id }}, '{{ folder.name|escapejs }}', true)" title="Eliminar carpeta">
+                                        <span class="material-icons" aria-hidden="true">delete</span>
+                                        <span class="btn-chip-text">Borrar</span>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
 
-<!-- Tabla de Archivos -->
-{% if files %}
-<table>
-    <thead>
-        <tr>
-            <th>Nombre</th>
-            <th>Tamaño</th>
-            <th>Acciones</th>
-        </tr>
-    </thead>
-    <tbody>
-        {% for file in files %}
-            <tr>
-                <td>
-                    {% if file.is_video %}
-                        <span class="video-icon">🎬</span>
-                    {% else %}
-                        <span class="file-icon">📄</span>
-                    {% endif %}
-                    {{ file.name }}
-                </td>
-                <td>{{ file.file_size | filesizeformat }}</td>
-                <td>
-                    {% if file.is_video %}
-                        <a href="#" class="btn-play" onclick="openVideoModal('{% url 'stream_file' id=file.id %}')">Reproducir</a>
-                    {% endif %}
-                    <a href="{% url 'download' id=file.id %}" class="btn-download">Descargar</a>
-                </td>
-            </tr>
-        {% endfor %}
-    </tbody>
-</table>
-{% endif %}
+    <!-- Tabla de Archivos -->
+    {% if files %}
+    <div class="panel">
+        <div class="panel-header">
+            <h2><span class="material-icons" aria-hidden="true">description</span> Archivos</h2>
+        </div>
+        <div class="table-wrap">
+            <table class="files-table">
+                <thead>
+                    <tr>
+                        <th>Nombre</th>
+                        <th class="col-size">Tamaño</th>
+                        <th class="col-actions">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for file in files %}
+                        <tr data-file-row="{{ file.id }}">
+                            <td class="name-cell" data-label="Nombre">
+                                <div class="name-main">
+                                    {% if file.is_video %}
+                                        <span class="material-icons video-icon" aria-hidden="true">movie</span>
+                                    {% elif file.name|lower|slice:"-3:" == ".md" or file.name|lower|slice:"-4:" == ".txt" %}
+                                        <span class="material-icons md-icon" aria-hidden="true">article</span>
+                                    {% else %}
+                                        <span class="material-icons file-icon" aria-hidden="true">insert_drive_file</span>
+                                    {% endif %}
+                                    <span class="file-name">{{ file.name }}</span>
+                                </div>
+                            </td>
+                            <td class="col-size" data-label="Tamaño">{{ file.file_size | filesizeformat }}</td>
+                            <td class="col-actions" data-label="Acciones">
+                                <div class="actions">
+                                    {% if file.is_video %}
+                                        <button type="button" class="btn-chip" onclick="openVideoModal('{% url 'stream_file' id=file.id %}', '{{ file.name|escapejs }}')" title="Reproducir video">
+                                            <span class="material-icons" aria-hidden="true">play_circle</span>
+                                            <span class="btn-chip-text">Reproducir</span>
+                                        </button>
+                                    {% endif %}
+                                    {% if file.name|lower|slice:"-3:" == ".md" or file.name|lower|slice:"-4:" == ".txt" %}
+                                        <button type="button" class="btn-chip" onclick="openEditorModal({{ file.id }}, '{{ file.name|escapejs }}')" title="Editar/Ver">
+                                            <span class="material-icons" aria-hidden="true">edit_note</span>
+                                            <span class="btn-chip-text">Editar</span>
+                                        </button>
+                                    {% endif %}
+                                    <a href="{% url 'download' id=file.id %}" class="btn-chip" title="Descargar archivo">
+                                        <span class="material-icons" aria-hidden="true">download</span>
+                                        <span class="btn-chip-text">Descargar</span>
+                                    </a>
+                                    <button type="button" class="btn-chip" onclick="openRenameModal({{ file.id }}, '{{ file.name|escapejs }}', false)" title="Renombrar">
+                                        <span class="material-icons" aria-hidden="true">drive_file_rename_outline</span>
+                                        <span class="btn-chip-text">Renombrar</span>
+                                    </button>
+                                    <button type="button" class="btn-chip danger" onclick="deleteItem({{ file.id }}, '{{ file.name|escapejs }}', false)" title="Eliminar">
+                                        <span class="material-icons" aria-hidden="true">delete</span>
+                                        <span class="btn-chip-text">Borrar</span>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Mensaje si no hay contenido -->
+    {% if not folders and not files %}
+        <div class="empty-state">
+            <span class="material-icons" aria-hidden="true">folder_off</span>
+            <p>Esta carpeta está vacía.</p>
+        </div>
+    {% endif %}
+</div>
 
 <!-- Modal para video -->
-<div id="videoModal" class="video-modal">
-    <span class="close-modal" onclick="closeVideoModal()">&times;</span>
-    <div class="video-modal-content">
-        <video id="modalVideo" controls>
-            Tu navegador no soporta el elemento de video.
-        </video>
+<div id="videoModal" class="modal-overlay" aria-hidden="true">
+    <div class="modal-card modal-video">
+        <div class="modal-header">
+            <h3 id="videoModalTitle"><span class="material-icons" aria-hidden="true">movie</span> Reproductor</h3>
+            <button type="button" class="icon-btn close-modal-btn" onclick="closeVideoModal()" aria-label="Cerrar">
+                <span class="material-icons">close</span>
+            </button>
+        </div>
+        <div class="modal-body video-modal-body">
+            <video id="modalVideo" controls playsinline>
+                Tu navegador no soporta el elemento de video.
+            </video>
+        </div>
     </div>
 </div>
 
-<!-- Mensaje si no hay contenido -->
-{% if not folders and not files %}
-    <div style="text-align: center; padding: 40px; background-color: white; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-        <p>Esta carpeta está vacía.</p>
+<!-- Modal Upload -->
+<div id="uploadModal" class="modal-overlay" aria-hidden="true">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3><span class="material-icons" aria-hidden="true">upload_file</span> Subir archivo</h3>
+            <button type="button" class="icon-btn close-modal-btn" onclick="closeUploadModal()" aria-label="Cerrar">
+                <span class="material-icons">close</span>
+            </button>
+        </div>
+        <div class="modal-body">
+            {% if can_upload %}
+            <p class="modal-help">Destino: <strong>{{ current_folder.name }}</strong></p>
+            <form id="uploadForm">
+                {% csrf_token %}
+                <input type="hidden" name="parent" id="uploadParent" value="{{ current_folder.id }}">
+                <label class="file-picker">
+                    <span class="material-icons" aria-hidden="true">attach_file</span>
+                    <span id="uploadFileLabel">Selecciona un archivo</span>
+                    <input type="file" name="file" id="uploadFileInput" required>
+                </label>
+                <div class="modal-actions">
+                    <button type="button" class="btn-secondary" onclick="closeUploadModal()">Cancelar</button>
+                    <button type="submit" class="btn-primary" id="uploadSubmitBtn">
+                        <span class="material-icons" aria-hidden="true">cloud_upload</span>
+                        <span>Subir</span>
+                    </button>
+                </div>
+            </form>
+            <div id="uploadProgress" class="upload-progress" style="display:none;">
+                <div class="upload-progress-track">
+                    <div id="uploadProgressBar" class="upload-progress-bar" style="width:0%"></div>
+                </div>
+                <div id="uploadProgressText" class="modal-help">Preparando subida...</div>
+            </div>
+            {% else %}
+            <p>La subida está deshabilitada en Inicio. Entra a una carpeta para subir archivos.</p>
+            {% endif %}
+        </div>
     </div>
-{% endif %}
+</div>
+
+<!-- Modal conflicto subida -->
+<div id="conflictModal" class="modal-overlay" aria-hidden="true">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3><span class="material-icons" aria-hidden="true">warning</span> Archivo ya existe</h3>
+            <button type="button" class="icon-btn close-modal-btn" onclick="closeConflictModal()" aria-label="Cerrar">
+                <span class="material-icons">close</span>
+            </button>
+        </div>
+        <div class="modal-body">
+            <p id="conflictMessage">Ya existe un archivo con ese nombre.</p>
+            <div class="modal-actions wrap">
+                <button type="button" class="btn-secondary" onclick="closeConflictModal()">Cancelar</button>
+                <button type="button" class="btn-secondary" onclick="resolveUploadConflict('rename')">Renombrar automático</button>
+                <button type="button" class="btn-danger" onclick="resolveUploadConflict('overwrite')">Sobrescribir</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal renombrar -->
+<div id="renameModal" class="modal-overlay" aria-hidden="true">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3><span class="material-icons" aria-hidden="true">drive_file_rename_outline</span> Renombrar</h3>
+            <button type="button" class="icon-btn close-modal-btn" onclick="closeRenameModal()" aria-label="Cerrar">
+                <span class="material-icons">close</span>
+            </button>
+        </div>
+        <div class="modal-body">
+            <form id="renameForm">
+                <input type="hidden" id="renameItemId">
+                <label class="field-label" for="renameInput">Nuevo nombre</label>
+                <input type="text" id="renameInput" class="text-input" required>
+                <div class="modal-actions">
+                    <button type="button" class="btn-secondary" onclick="closeRenameModal()">Cancelar</button>
+                    <button type="submit" class="btn-primary">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal editor markdown/texto -->
+<div id="editorModal" class="modal-overlay" aria-hidden="true">
+    <div class="modal-card modal-editor">
+        <div class="modal-header">
+            <h3 id="editorModalTitle"><span class="material-icons" aria-hidden="true">edit_note</span> Editor</h3>
+            <div class="modal-header-actions">
+                <button type="button" class="btn-secondary small" id="togglePreviewBtn" onclick="togglePreviewMode()">
+                    <span class="material-icons" aria-hidden="true">visibility</span>
+                    <span class="btn-text">Vista previa</span>
+                </button>
+                <button type="button" class="icon-btn close-modal-btn" onclick="closeEditorModal()" aria-label="Cerrar">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+        </div>
+        <div class="modal-body editor-body">
+            <div class="editor-toolbar">
+                <span id="editorFileMeta" class="modal-help"></span>
+                <span id="editorStatus" class="editor-status"></span>
+            </div>
+            <div class="editor-layout" id="editorLayout">
+                <div class="editor-pane">
+                    <label class="field-label" for="editorTextarea">Editor</label>
+                    <textarea id="editorTextarea" class="editor-textarea" spellcheck="false"></textarea>
+                </div>
+                <div class="editor-pane preview-pane" id="previewPane">
+                    <div class="field-label-row">
+                        <span class="field-label">Vista previa</span>
+                        <span class="modal-help" id="previewModeLabel">Markdown</span>
+                    </div>
+                    <div id="markdownPreview" class="markdown-preview"></div>
+                </div>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn-secondary" onclick="closeEditorModal()">Cerrar</button>
+                <button type="button" class="btn-primary" onclick="saveEditorContent()">
+                    <span class="material-icons" aria-hidden="true">save</span>
+                    <span>Guardar</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
 
 <script>
-    // Funciones para el modal de video
-    function openVideoModal(videoUrl, videoName) {
-        const modal = document.getElementById('videoModal');
-        const video = document.getElementById('modalVideo');
-        
-        // Establecer la fuente del video
-        video.src = videoUrl;
-        
-        // Mostrar el modal
-        modal.style.display = 'block';
-        
-        // Intentar reproducir automáticamente
-        video.play().catch(e => {
-            console.log('La reproducción automática fue prevenida:', e);
-        });
-        
-        // Enfocar el modal para que funcione la tecla Escape
-        modal.focus();
+    // ---------- Helpers ----------
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
     }
-    
-    function closeVideoModal() {
-        const modal = document.getElementById('videoModal');
-        const video = document.getElementById('modalVideo');
-        
-        // Pausar el video
-        video.pause();
-        
-        // Limpiar la fuente del video
-        video.src = '';
-        
-        // Ocultar el modal
+    const csrftoken = getCookie('csrftoken');
+
+    function showStatus(message, type = 'info') {
+        const el = document.getElementById('statusMessage');
+        el.textContent = message;
+        el.className = 'status-message ' + type;
+        el.style.display = 'block';
+        clearTimeout(window.__statusTimer);
+        window.__statusTimer = setTimeout(() => { el.style.display = 'none'; }, 3500);
+    }
+
+    function openModal(id) {
+        const modal = document.getElementById(id);
+        modal.style.display = 'flex';
+        modal.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('modal-open');
+    }
+    function closeModal(id) {
+        const modal = document.getElementById(id);
         modal.style.display = 'none';
+        modal.setAttribute('aria-hidden', 'true');
+        if (!document.querySelectorAll('.modal-overlay').length) return;
+        const anyOpen = Array.from(document.querySelectorAll('.modal-overlay')).some(m => m.style.display === 'flex');
+        if (!anyOpen) document.body.classList.remove('modal-open');
     }
-    
-    // Cerrar modal al hacer clic fuera del contenido
-    window.addEventListener('click', function(event) {
-        const modal = document.getElementById('videoModal');
-        if (event.target === modal) {
-            closeVideoModal();
+
+    // ---------- Video modal ----------
+    function openVideoModal(videoUrl, videoName) {
+        const video = document.getElementById('modalVideo');
+        const title = document.getElementById('videoModalTitle');
+        title.innerHTML = '<span class="material-icons" aria-hidden="true">movie</span> ' + (videoName || 'Reproductor');
+        video.src = videoUrl;
+        openModal('videoModal');
+        video.play().catch(() => {});
+    }
+    function closeVideoModal() {
+        const video = document.getElementById('modalVideo');
+        video.pause();
+        video.src = '';
+        closeModal('videoModal');
+    }
+
+    // ---------- Upload ----------
+    const uploadBtn = document.getElementById('btnOpenUpload');
+    const uploadForm = document.getElementById('uploadForm');
+    const uploadFileInput = document.getElementById('uploadFileInput');
+    let pendingUploadFile = null;
+
+    if (uploadBtn) {
+        uploadBtn.addEventListener('click', () => {
+            if (uploadForm) uploadForm.reset();
+            pendingUploadFile = null;
+            const label = document.getElementById('uploadFileLabel');
+            if (label) label.textContent = 'Selecciona un archivo';
+            const progress = document.getElementById('uploadProgress');
+            const bar = document.getElementById('uploadProgressBar');
+            const text = document.getElementById('uploadProgressText');
+            if (progress) progress.style.display = 'none';
+            if (bar) bar.style.width = '0%';
+            if (text) text.textContent = 'Preparando subida...';
+            setUploadLoading(false);
+            openModal('uploadModal');
+        });
+    }
+    function closeUploadModal() { closeModal('uploadModal'); }
+
+    if (uploadFileInput) {
+        uploadFileInput.addEventListener('change', () => {
+            const label = document.getElementById('uploadFileLabel');
+            const f = uploadFileInput.files && uploadFileInput.files[0];
+            label.textContent = f ? f.name : 'Selecciona un archivo';
+        });
+    }
+
+    function formatBytes(bytes) {
+        if (!bytes || bytes <= 0) return '0 B';
+        const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+        let i = 0;
+        let v = bytes;
+        while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+        return `${v.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+    }
+
+    function formatSpeed(bytesPerSecond) {
+        return `${formatBytes(bytesPerSecond)}/s`;
+    }
+
+    function setUploadLoading(isLoading) {
+        const submitBtn = document.getElementById('uploadSubmitBtn');
+        if (!submitBtn) return;
+        submitBtn.disabled = isLoading;
+        submitBtn.classList.toggle('is-loading', isLoading);
+        submitBtn.innerHTML = isLoading
+            ? '<span class="spinner" aria-hidden="true"></span><span>Subiendo...</span>'
+            : '<span class="material-icons" aria-hidden="true">cloud_upload</span><span>Subir</span>';
+    }
+
+    function uploadWithProgress(formData) {
+        return new Promise((resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            const progress = document.getElementById('uploadProgress');
+            const bar = document.getElementById('uploadProgressBar');
+            const text = document.getElementById('uploadProgressText');
+            const startedAt = Date.now();
+            let lastLoaded = 0;
+            let lastTime = startedAt;
+
+            xhr.open('POST', "{% url 'files.upload' %}", true);
+            xhr.setRequestHeader('X-CSRFToken', csrftoken);
+
+            xhr.upload.onprogress = (e) => {
+                if (!e.lengthComputable) return;
+                const now = Date.now();
+                const percent = Math.round((e.loaded / e.total) * 100);
+                const dt = Math.max(0.2, (now - lastTime) / 1000);
+                const dBytes = Math.max(0, e.loaded - lastLoaded);
+                const instantSpeed = dBytes / dt;
+                const avgSpeed = e.loaded / Math.max(0.5, (now - startedAt) / 1000);
+                const speed = instantSpeed > 0 ? (instantSpeed * 0.7 + avgSpeed * 0.3) : avgSpeed;
+                const remaining = Math.max(0, e.total - e.loaded);
+                const etaSec = speed > 0 ? Math.ceil(remaining / speed) : 0;
+
+                if (bar) bar.style.width = percent + '%';
+                if (text) {
+                    const etaText = etaSec > 0 ? ` · ETA ${etaSec}s` : '';
+                    text.textContent = `${percent}% · ${formatBytes(e.loaded)} / ${formatBytes(e.total)} · ${formatSpeed(speed)}${etaText}`;
+                }
+                progress.style.display = 'block';
+                lastLoaded = e.loaded;
+                lastTime = now;
+            };
+
+            xhr.onreadystatechange = () => {
+                if (xhr.readyState !== 4) return;
+                let data = {};
+                try { data = JSON.parse(xhr.responseText || '{}'); } catch (_) {}
+                resolve({ status: xhr.status, data });
+            };
+
+            xhr.onerror = () => reject(new Error('Error de red durante la subida'));
+            xhr.send(formData);
+        });
+    }
+
+    async function doUpload(action = '') {
+        if (!uploadForm) return;
+        const fileInput = document.getElementById('uploadFileInput');
+        const file = fileInput.files && fileInput.files[0];
+        if (!file && !pendingUploadFile) {
+            showStatus('Selecciona un archivo primero.', 'error');
+            return;
+        }
+        const selected = pendingUploadFile || file;
+        const formData = new FormData();
+        formData.append('parent', document.getElementById('uploadParent').value);
+        formData.append('file', selected);
+        if (action) formData.append('action', action);
+
+        const progress = document.getElementById('uploadProgress');
+        const bar = document.getElementById('uploadProgressBar');
+        const text = document.getElementById('uploadProgressText');
+        progress.style.display = 'block';
+        if (bar) bar.style.width = '0%';
+        if (text) text.textContent = `0% · 0 B / ${formatBytes(selected.size || 0)} · calculando velocidad...`;
+        setUploadLoading(true);
+        try {
+            const { status: respStatus, data } = await uploadWithProgress(formData);
+            if (respStatus === 409 && data.conflict) {
+                pendingUploadFile = pendingUploadFile || file;
+                document.getElementById('conflictMessage').textContent = data.message || 'Ya existe un archivo con ese nombre.';
+                openModal('conflictModal');
+                return;
+            }
+            if (respStatus < 200 || respStatus >= 300 || data.error) {
+                throw new Error(data.error || 'No se pudo subir el archivo');
+            }
+            if (bar) bar.style.width = '100%';
+            if (text) text.textContent = `100% · ${formatBytes(selected.size || 0)} completado`;
+            pendingUploadFile = null;
+            closeUploadModal();
+            closeConflictModal();
+            showStatus('Archivo subido correctamente.', 'success');
+            setTimeout(() => window.location.reload(), 500);
+        } catch (err) {
+            showStatus(err.message || 'Error al subir', 'error');
+        } finally {
+            setUploadLoading(false);
+        }
+    }
+
+    if (uploadForm) {
+        uploadForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            pendingUploadFile = null;
+            await doUpload('');
+        });
+    }
+
+    function closeConflictModal(clearPending = true) {
+        if (clearPending) pendingUploadFile = null;
+        closeModal('conflictModal');
+    }
+    async function resolveUploadConflict(action) {
+        closeConflictModal(false);
+        await doUpload(action);
+    }
+
+    // ---------- Rename ----------
+    function openRenameModal(id, currentName, isFolder) {
+        document.getElementById('renameItemId').value = id;
+        const input = document.getElementById('renameInput');
+        input.value = isFolder ? currentName.replace(/\/$/, '') : currentName;
+        openModal('renameModal');
+        setTimeout(() => input.focus(), 50);
+    }
+    function closeRenameModal() { closeModal('renameModal'); }
+
+    document.getElementById('renameForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('renameItemId').value;
+        const name = document.getElementById('renameInput').value.trim();
+        if (!name) return;
+        try {
+            const resp = await fetch(`/files/item/${id}/rename/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrftoken
+                },
+                body: JSON.stringify({ name })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || data.error) throw new Error(data.error || 'No se pudo renombrar');
+            closeRenameModal();
+            showStatus('Nombre actualizado.', 'success');
+            setTimeout(() => window.location.reload(), 400);
+        } catch (err) {
+            showStatus(err.message || 'Error al renombrar', 'error');
         }
     });
-    
-    // Cerrar modal con la tecla Escape
+
+    // ---------- Delete ----------
+    async function deleteItem(id, name, isFolder) {
+        const kind = isFolder ? 'la carpeta' : 'el archivo';
+        const extra = isFolder ? '\n\nEsto eliminará también su contenido.' : '';
+        if (!confirm(`¿Eliminar ${kind} "${name}"?${extra}`)) return;
+        try {
+            const resp = await fetch(`/files/item/${id}/delete/`, {
+                method: 'POST',
+                headers: { 'X-CSRFToken': csrftoken }
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || data.error) throw new Error(data.error || 'No se pudo eliminar');
+            showStatus('Elemento eliminado.', 'success');
+            setTimeout(() => window.location.reload(), 350);
+        } catch (err) {
+            showStatus(err.message || 'Error al eliminar', 'error');
+        }
+    }
+
+    // ---------- Markdown/Text editor ----------
+    let currentEditorFileId = null;
+    let currentEditorExt = 'md';
+    let previewVisible = window.innerWidth > 900;
+
+    function escapeHtml(str) {
+        return str
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function renderMarkdown(md) {
+        // Lightweight markdown renderer (headings, lists, code fences, inline code, bold/italic, links, paragraphs)
+        let text = md.replace(/\r\n/g, '\n');
+        const codeBlocks = [];
+        text = text.replace(/```([\w-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+            const idx = codeBlocks.length;
+            codeBlocks.push({ lang: lang || '', code });
+            return `\n@@CODEBLOCK_${idx}@@\n`;
+        });
+
+        const lines = text.split('\n');
+        let html = '';
+        let inUl = false;
+        let inOl = false;
+        let inP = false;
+
+        function closeLists() {
+            if (inUl) { html += '</ul>'; inUl = false; }
+            if (inOl) { html += '</ol>'; inOl = false; }
+        }
+        function closeP() { if (inP) { html += '</p>'; inP = false; } }
+
+        function inlineFormat(s) {
+            s = escapeHtml(s);
+            s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+            s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+            s = s.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+            s = s.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+            s = s.replace(/_([^_\n]+)_/g, '<em>$1</em>');
+            s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+            return s;
+        }
+
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i];
+            const trimmed = line.trim();
+
+            const codeMatch = trimmed.match(/^@@CODEBLOCK_(\d+)@@$/);
+            if (codeMatch) {
+                closeP(); closeLists();
+                const block = codeBlocks[Number(codeMatch[1])];
+                const langClass = block.lang ? ` class="lang-${escapeHtml(block.lang)}"` : '';
+                html += `<pre><code${langClass}>${escapeHtml(block.code)}</code></pre>`;
+                continue;
+            }
+
+            if (!trimmed) {
+                closeP(); closeLists();
+                continue;
+            }
+
+            const h = trimmed.match(/^(#{1,6})\s+(.*)$/);
+            if (h) {
+                closeP(); closeLists();
+                const level = h[1].length;
+                html += `<h${level}>${inlineFormat(h[2])}</h${level}>`;
+                continue;
+            }
+
+            const ul = trimmed.match(/^[-*+]\s+(.*)$/);
+            if (ul) {
+                closeP();
+                if (inOl) { html += '</ol>'; inOl = false; }
+                if (!inUl) { html += '<ul>'; inUl = true; }
+                html += `<li>${inlineFormat(ul[1])}</li>`;
+                continue;
+            }
+
+            const ol = trimmed.match(/^\d+\.\s+(.*)$/);
+            if (ol) {
+                closeP();
+                if (inUl) { html += '</ul>'; inUl = false; }
+                if (!inOl) { html += '<ol>'; inOl = true; }
+                html += `<li>${inlineFormat(ol[1])}</li>`;
+                continue;
+            }
+
+            const bq = trimmed.match(/^>\s?(.*)$/);
+            if (bq) {
+                closeP(); closeLists();
+                html += `<blockquote>${inlineFormat(bq[1])}</blockquote>`;
+                continue;
+            }
+
+            closeLists();
+            if (!inP) { html += '<p>'; inP = true; html += inlineFormat(trimmed); }
+            else { html += '<br>' + inlineFormat(trimmed); }
+        }
+        closeP(); closeLists();
+        return html || '<p class="preview-empty">Sin contenido.</p>';
+    }
+
+    function renderPlainTextPreview(text) {
+        if (!text) return '<p class="preview-empty">Sin contenido.</p>';
+        return `<pre class="plain-preview">${escapeHtml(text)}</pre>`;
+    }
+
+    function updatePreview() {
+        const content = document.getElementById('editorTextarea').value;
+        const preview = document.getElementById('markdownPreview');
+        const label = document.getElementById('previewModeLabel');
+        if (currentEditorExt === 'md') {
+            preview.innerHTML = renderMarkdown(content);
+            label.textContent = 'Markdown';
+        } else {
+            preview.innerHTML = renderPlainTextPreview(content);
+            label.textContent = 'Texto';
+        }
+    }
+
+    function applyPreviewLayout() {
+        const layout = document.getElementById('editorLayout');
+        const pane = document.getElementById('previewPane');
+        const btn = document.getElementById('togglePreviewBtn');
+        if (previewVisible) {
+            layout.classList.remove('single-column');
+            pane.style.display = '';
+            btn.innerHTML = '<span class="material-icons" aria-hidden="true">visibility_off</span><span class="btn-text">Ocultar vista previa</span>';
+        } else {
+            layout.classList.add('single-column');
+            pane.style.display = 'none';
+            btn.innerHTML = '<span class="material-icons" aria-hidden="true">visibility</span><span class="btn-text">Vista previa</span>';
+        }
+    }
+
+    function togglePreviewMode() {
+        previewVisible = !previewVisible;
+        applyPreviewLayout();
+    }
+
+    async function openEditorModal(id, name) {
+        currentEditorFileId = id;
+        currentEditorExt = (name.split('.').pop() || 'md').toLowerCase();
+        document.getElementById('editorModalTitle').innerHTML = '<span class="material-icons" aria-hidden="true">edit_note</span> ' + escapeHtml(name);
+        document.getElementById('editorFileMeta').textContent = 'Cargando archivo...';
+        document.getElementById('editorStatus').textContent = '';
+        document.getElementById('editorTextarea').value = '';
+        document.getElementById('markdownPreview').innerHTML = '';
+        openModal('editorModal');
+        applyPreviewLayout();
+
+        try {
+            const resp = await fetch(`/files/item/${id}/content/`);
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || data.error) throw new Error(data.error || 'No se pudo cargar el archivo');
+            document.getElementById('editorTextarea').value = data.content || '';
+            currentEditorExt = data.ext || currentEditorExt;
+            document.getElementById('editorFileMeta').textContent = `${data.name} (${currentEditorExt.toUpperCase()})`;
+            updatePreview();
+        } catch (err) {
+            document.getElementById('editorFileMeta').textContent = 'Error al cargar';
+            document.getElementById('markdownPreview').innerHTML = `<p class="preview-empty">${escapeHtml(err.message || 'Error')}</p>`;
+            showStatus(err.message || 'Error al cargar archivo', 'error');
+        }
+    }
+
+    function closeEditorModal() {
+        closeModal('editorModal');
+        currentEditorFileId = null;
+    }
+
+    async function saveEditorContent() {
+        if (!currentEditorFileId) return;
+        const content = document.getElementById('editorTextarea').value;
+        const status = document.getElementById('editorStatus');
+        status.textContent = 'Guardando...';
+        try {
+            const resp = await fetch(`/files/item/${currentEditorFileId}/save/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrftoken
+                },
+                body: JSON.stringify({ content })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || data.error) throw new Error(data.error || 'No se pudo guardar');
+            status.textContent = 'Guardado';
+            showStatus('Archivo guardado.', 'success');
+            setTimeout(() => { status.textContent = ''; }, 1500);
+        } catch (err) {
+            status.textContent = 'Error al guardar';
+            showStatus(err.message || 'Error al guardar', 'error');
+        }
+    }
+
+    document.getElementById('editorTextarea').addEventListener('input', updatePreview);
+
+    // ---------- Modal close handlers ----------
+    window.addEventListener('click', function(event) {
+        const overlays = ['videoModal', 'uploadModal', 'conflictModal', 'renameModal', 'editorModal'];
+        overlays.forEach(id => {
+            const modal = document.getElementById(id);
+            if (event.target === modal) {
+                if (id === 'videoModal') closeVideoModal();
+                else closeModal(id);
+            }
+        });
+    });
+
     document.addEventListener('keydown', function(event) {
         if (event.key === 'Escape') {
             closeVideoModal();
+            closeUploadModal();
+            closeConflictModal();
+            closeRenameModal();
+            closeEditorModal();
         }
     });
-    
-    // Asegurar que el modal esté oculto al cargar la página
+
+    // Ctrl/Cmd+S to save in editor
+    document.addEventListener('keydown', function(event) {
+        const editorOpen = document.getElementById('editorModal').style.display === 'flex';
+        if (editorOpen && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+            event.preventDefault();
+            saveEditorContent();
+        }
+    });
+
+    window.addEventListener('resize', () => {
+        // no forced change; keep user choice
+        applyPreviewLayout();
+    });
+
     document.addEventListener('DOMContentLoaded', function() {
         closeVideoModal();
+        applyPreviewLayout();
     });
 </script>
+</body>
+</html>

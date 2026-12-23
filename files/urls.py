@@ -7,4 +7,9 @@ urlpatterns = [
     path("download/<int:id>/", views.download, name="download"),
     path("stream/<int:id>/", views.stream_file, name="stream_file"),
     path("download-folder/<int:id>/", views.download_folder, name="download_folder"),
+    path("upload/", views.upload_file, name="files.upload"),
+    path("item/<int:id>/content/", views.file_content, name="files.content"),
+    path("item/<int:id>/save/", views.save_file_content, name="files.save_content"),
+    path("item/<int:id>/rename/", views.rename_item, name="files.rename"),
+    path("item/<int:id>/delete/", views.delete_item, name="files.delete_item"),
 ]
