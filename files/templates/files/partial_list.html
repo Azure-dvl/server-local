@@ -75,19 +75,6 @@
           </td>
           <td class="col-actions" data-label="Acciones">
             <div class="actions">
-              {% comment %}
-              <button
-                type="button"
-                class="btn-chip"
-                onclick="playFolderAudio({{ folder.id }}, '{{ folder.name|escapejs }}')"
-                title="Reproducir audio de la carpeta"
-              >
-                <span class="material-icons" aria-hidden="true"
-                  >playlist_play</span
-                >
-                <span class="btn-chip-text">Escuchar</span>
-              </button>
-              {% endcomment %}
               <a
                 href="{% url 'download_folder' id=folder.id %}"
                 class="btn-chip"
@@ -228,31 +215,7 @@
           </td>
           <td class="col-actions" data-label="Acciones">
             <div class="actions">
-              {% if file.is_video %} {% comment %}
-              <button
-                type="button"
-                class="btn-chip"
-                onclick="openVideoModal('{% url 'stream_file' id=file.id %}', '{{ file.name|escapejs }}')"
-                title="Reproducir video"
-              >
-                <span class="material-icons" aria-hidden="true"
-                  >play_circle</span
-                >
-                <span class="btn-chip-text">Reproducir</span>
-              </button>
-              {% endcomment %} {% elif file.is_audio %} {% comment %}
-              <button
-                type="button"
-                class="btn-chip"
-                onclick="playAudioNow({{ file.id }}, '{{ file.name|escapejs }}')"
-                title="Reproducir audio"
-              >
-                <span class="material-icons" aria-hidden="true"
-                  >play_arrow</span
-                >
-                <span class="btn-chip-text">Escuchar</span>
-              </button>
-              {% endcomment %}
+              {% if file.is_audio %}
               <button
                 type="button"
                 class="btn-chip"
@@ -264,18 +227,6 @@
                 >
                 <span class="btn-chip-text">Añadir</span>
               </button>
-              {% endif %} {% if file.name|lower|slice:"-3:" == ".md" or
-              file.name|lower|slice:"-4:" == ".txt" %} {% comment %}
-              <button
-                type="button"
-                class="btn-chip"
-                onclick="openEditorModal({{ file.id }}, '{{ file.name|escapejs }}')"
-                title="Vista previa / Editar"
-              >
-                <span class="material-icons" aria-hidden="true">edit_note</span>
-                <span class="btn-chip-text">Ver/Editar</span>
-              </button>
-              {% endcomment %} {% endif %}
               <a
                 href="{% url 'download' id=file.id %}"
                 class="btn-chip"
