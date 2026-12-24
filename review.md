@@ -22,7 +22,7 @@ La persistencia usa **SQLite** (`db.sqlite3`) y la interfaz se renderiza con pla
 - **Python**: `>=3.13` (`pyproject.toml`, `.python-version`).
 - **Framework**: Django 5.2.3.
 - **Gestor de dependencias**: `uv` (`uv.lock`; el `Dockerfile` instala dependencias con `uv pip`).
-- **Frontend**: plantillas Django, CSS propio, Material Icons + FontAwesome vía CDN, JS vanilla embebido (sin framework JS).
+- **Frontend**: plantillas Django, CSS propio, Material Icons alojado localmente (`static/fonts/material-icons.woff2`, sin dependencia de CDN), JS vanilla embebido (sin framework JS).
 
 ### Dependencias (`pyproject.toml`)
 - `asgiref==3.8.1`
@@ -101,7 +101,7 @@ La persistencia usa **SQLite** (`db.sqlite3`) y la interfaz se renderiza con pla
 - `INSTALLED_APPS` actuales: `python_casa`, `files` y apps contrib de Django (`admin`, `auth`, `contenttypes`, `sessions`, `messages`, `staticfiles`).
 - Base de datos: SQLite en `BASE_DIR / "db.sqlite3"`.
 - Internacionalización: `LANGUAGE_CODE=en-us`, `TIME_ZONE=UTC`, `USE_TZ=True`.
-- Archivos estáticos: `STATIC_URL = "static/"`.
+- Archivos estáticos: `STATIC_URL = "/static/"` (ruta absoluta; servidos por `runserver` vía `django.contrib.staticfiles` desde `python_casa/static/` y `files/static/`).
 - Media:
   - `MEDIA_ROOT = <BASE_DIR>/media`
   - `MEDIA_URL = "/media/"`
@@ -255,7 +255,7 @@ Comando: `python manage.py load_files`
 - Usa `static/css/login.css`.
 
 ## 7.2. Explorador (`files/templates/files/index.html` + `partial_list.html`)
-- Iconos de Material Icons y FontAwesome; estilos responsivos en `static/css/files.css` (tablas adaptativas en móvil, botones tipo chip, modales).
+- Iconos de Material Icons servidos localmente desde `static/fonts/material-icons.woff2` (`@font-face` y reglas base `.material-icons` en `files.css`, sin CDN); estilos responsivos en `static/css/files.css` (tablas adaptativas en móvil, botones tipo chip, modales y reproductor flotante).
 - `index.html` contiene:
   - Barra superior (`Inicio`, `Atrás/Volver`, botones `Nueva carpeta`, `Nuevo .md/.txt` y `Subir archivo` solo dentro de carpetas).
   - `<div id="filesContent">` que incluye `partial_list.html`.
@@ -280,6 +280,7 @@ Comando: `python manage.py load_files`
 
 ## 7.3. Estáticos disponibles
 - `python_casa/static/css/files.css` (explorador, modales y reproductor flotante)
+- `python_casa/static/fonts/material-icons.woff2` (fuente de iconos local)
 - `python_casa/static/css/login.css`
 - `python_casa/static/css/catalogos.css` (sin uso actual)
 - `python_casa/static/css/users.css` (sin uso actual)
