@@ -228,7 +228,7 @@
           </td>
           <td class="col-actions" data-label="Acciones">
             <div class="actions">
-              {% comment %} {% if file.is_video %}
+              {% if file.is_video %} {% comment %}
               <button
                 type="button"
                 class="btn-chip"
@@ -240,7 +240,7 @@
                 >
                 <span class="btn-chip-text">Reproducir</span>
               </button>
-              {% endcomment %} {% if file.is_audio %} {% comment %}
+              {% endcomment %} {% elif file.is_audio %} {% comment %}
               <button
                 type="button"
                 class="btn-chip"
@@ -264,8 +264,8 @@
                 >
                 <span class="btn-chip-text">Añadir</span>
               </button>
-              {% comment %} {% endif %} {% if file.name|lower|slice:"-3:" ==
-              ".md" or file.name|lower|slice:"-4:" == ".txt" %}
+              {% endif %} {% if file.name|lower|slice:"-3:" == ".md" or
+              file.name|lower|slice:"-4:" == ".txt" %} {% comment %}
               <button
                 type="button"
                 class="btn-chip"
