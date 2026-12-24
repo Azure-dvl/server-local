@@ -22,7 +22,7 @@ La persistencia usa **SQLite** (`db.sqlite3`) y la interfaz se renderiza con pla
 - **Python**: `>=3.13` (`pyproject.toml`, `.python-version`).
 - **Framework**: Django 5.2.3.
 - **Gestor de dependencias**: `uv` (`uv.lock`; el `Dockerfile` instala dependencias con `uv pip`).
-- **Frontend**: plantillas Django, CSS propio, Material Icons alojado localmente (`static/fonts/material-icons.woff2`, sin dependencia de CDN), JS vanilla embebido (sin framework JS).
+- **Frontend**: plantillas Django, CSS propio, Material Icons alojado localmente (`static/fonts/material-icons.woff2`, con fallback a CDN), JS vanilla embebido (sin framework JS).
 
 ### Dependencias (`pyproject.toml`)
 - `asgiref==3.8.1`
@@ -101,7 +101,7 @@ La persistencia usa **SQLite** (`db.sqlite3`) y la interfaz se renderiza con pla
 - `INSTALLED_APPS` actuales: `python_casa`, `files` y apps contrib de Django (`admin`, `auth`, `contenttypes`, `sessions`, `messages`, `staticfiles`).
 - Base de datos: SQLite en `BASE_DIR / "db.sqlite3"`.
 - Internacionalización: `LANGUAGE_CODE=en-us`, `TIME_ZONE=UTC`, `USE_TZ=True`.
-- Archivos estáticos: `STATIC_URL = "/static/"` (ruta absoluta; servidos por `runserver` vía `django.contrib.staticfiles` desde `python_casa/static/` y `files/static/`).
+- Archivos estáticos: `STATIC_URL = "/static/"` (ruta absoluta). En `python_casa/urls.py` se añade `re_path(r"^static/(?P<path>.*)$", serve_static)` usando `django.contrib.staticfiles.finders.find`, de modo que CSS y fuentes se sirven tanto con `DEBUG=True` como con `DEBUG=False` (en debug los intercepta primero `StaticFilesHandler`).
 - Media:
   - `MEDIA_ROOT = <BASE_DIR>/media`
   - `MEDIA_URL = "/media/"`
@@ -255,7 +255,7 @@ Comando: `python manage.py load_files`
 - Usa `static/css/login.css`.
 
 ## 7.2. Explorador (`files/templates/files/index.html` + `partial_list.html`)
-- Iconos de Material Icons servidos localmente desde `static/fonts/material-icons.woff2` (`@font-face` y reglas base `.material-icons` en `files.css`, sin CDN); estilos responsivos en `static/css/files.css` (tablas adaptativas en móvil, botones tipo chip, modales y reproductor flotante).
+- Iconos de Material Icons servidos localmente desde `static/fonts/material-icons.woff2` (`@font-face` `'Material Icons Local'` y reglas base `.material-icons` en `files.css`), con fallback al CDN de Google Fonts; estilos responsivos en `static/css/files.css` (tablas adaptativas en móvil, botones tipo chip, modales y reproductor flotante). Las hojas se enlazan con `?v=2` para evitar caché obsoleta.
 - `index.html` contiene:
   - Barra superior (`Inicio`, `Atrás/Volver`, botones `Nueva carpeta`, `Nuevo .md/.txt` y `Subir archivo` solo dentro de carpetas).
   - `<div id="filesContent">` que incluye `partial_list.html`.

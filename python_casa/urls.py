@@ -15,14 +15,32 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 
+import mimetypes
+
 from django.contrib import admin
-from django.urls import path, include
+from django.contrib.staticfiles import finders
+from django.http import FileResponse, Http404
+from django.urls import path, include, re_path
 
 from . import views
+
+
+def serve_static(request, path):
+    """Sirve archivos estáticos incluso si DEBUG=False (runserver local)."""
+    found = finders.find(path)
+    if not found:
+        raise Http404("Archivo estático no encontrado")
+    content_type, encoding = mimetypes.guess_type(found)
+    response = FileResponse(open(found, "rb"), content_type=content_type or "application/octet-stream")
+    if encoding:
+        response["Content-Encoding"] = encoding
+    return response
+
 
 urlpatterns = [
     path("", views.IndexView.as_view(), name="index.index"),
     path("files/", include("files.urls")),
     path("api/files/", include("files.urls_api")),
     path("admin/", admin.site.urls),
+    re_path(r"^static/(?P<path>.*)$", serve_static, name="serve_static"),
 ]

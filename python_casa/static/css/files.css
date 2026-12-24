@@ -1,5 +1,5 @@
 @font-face {
-    font-family: 'Material Icons';
+    font-family: 'Material Icons Local';
     font-style: normal;
     font-weight: 400;
     font-display: block;
@@ -136,7 +136,7 @@ a:hover {
 }
 
 .material-icons {
-    font-family: 'Material Icons';
+    font-family: 'Material Icons Local', 'Material Icons';
     font-weight: normal;
     font-style: normal;
     font-size: 20px;
