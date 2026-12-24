@@ -171,8 +171,7 @@
               <span class="material-icons audio-icon" aria-hidden="true"
                 >audiotrack</span
               >
-              {% elif file.name|lower|slice:"-3:" == ".md" or
-              file.name|lower|slice:"-4:" == ".txt" %}
+              {% elif file.name|lower|slice:"-3:" == ".md" or file.name|lower|slice:"-4:" == ".txt" %}
               <span class="material-icons md-icon" aria-hidden="true"
                 >article</span
               >
@@ -196,8 +195,7 @@
                 title="Reproducir audio"
                 >{{ file.name }}</a
               >
-              {% elif file.name|lower|slice:"-3:" == ".md" or
-              file.name|lower|slice:"-4:" == ".txt" %}
+              {% elif file.name|lower|slice:"-3:" == ".md" or file.name|lower|slice:"-4:" == ".txt" %}
               <a
                 class="item-link text-name"
                 href="#"
