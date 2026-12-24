@@ -27,16 +27,30 @@ class File(models.Model):
     def __str__(self):
         return f"{self.name}"
 
+    VIDEO_EXTENSIONS = {".mp4", ".avi", ".mkv", ".mov", ".wmv", ".flv", ".webm"}
+    AUDIO_EXTENSIONS = {
+        ".mp3", ".opus", ".ogg", ".oga", ".wav", ".flac", ".m4a",
+        ".aac", ".wma", ".aiff", ".aif", ".mid", ".midi",
+    }
+
+    @property
+    def is_audio(self):
+        if self.is_folder or not self.name:
+            return False
+        return os.path.splitext(self.name.rstrip("/"))[1].lower() in self.AUDIO_EXTENSIONS
+
     def save(self, *args, **kwargs):
         # Determinar si es video y el tipo MIME
         if not self.is_folder and self.name:
-            video_extensions = [".mp4", ".avi", ".mkv", ".mov", ".wmv", ".flv", ".webm"]
-            file_ext = os.path.splitext(self.name)[1].lower()
-            self.is_video = file_ext in video_extensions
+            file_ext = os.path.splitext(self.name.rstrip("/"))[1].lower()
+            self.is_video = file_ext in self.VIDEO_EXTENSIONS
 
             # Determinar tipo MIME
             import mimetypes
 
-            self.mime_type = mimetypes.guess_type(self.name)[0]
+            mime = mimetypes.guess_type(self.name)[0]
+            if file_ext == ".opus":
+                mime = "audio/ogg"
+            self.mime_type = mime
 
         super().save(*args, **kwargs)

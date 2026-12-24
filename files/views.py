@@ -52,6 +52,13 @@ def _resolve_root_children():
 class FileListView(TemplateView):
 
     def get(self, request):
+        # AJAX navigation: return only the content fragment so the floating audio player persists.
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest" or request.GET.get("partial") == "1":
+            return render(request, "files/partial_list.html", self._build_context(request))
+
+        return render(request, "files/index.html", self._build_context(request))
+
+    def _build_context(self, request):
         parent_id = request.GET.get("file")
         current_folder = None
         breadcrumbs = []
@@ -72,15 +79,13 @@ class FileListView(TemplateView):
         else:
             folders, files = _resolve_root_children()
 
-        context = {
+        return {
             "folders": folders,
             "files": files,
             "current_folder": current_folder,
             "breadcrumbs": breadcrumbs,
             "can_upload": bool(current_folder and current_folder.path),
         }
-
-        return render(request, "files/index.html", context)
 
     def get_breadcrumbs(self, folder):
         """Construye la ruta de navegación (breadcrumbs) para la carpeta actual"""
@@ -98,6 +103,57 @@ class FileListView(TemplateView):
         breadcrumbs.insert(0, {"name": "Inicio", "id": None})
 
         return breadcrumbs
+
+
+@require_GET
+def stream_audio(request, id):
+    """Streaming de audio con soporte de rangos HTTP (para seek en el reproductor flotante)."""
+    file_obj = get_object_or_404(File, pk=id, is_folder=False)
+    if not file_obj.is_audio:
+        raise Http404("El archivo no es audio")
+    file_path = file_obj.path
+    if not file_path or not os.path.exists(file_path):
+        raise Http404("El archivo no existe")
+
+    file_size = os.path.getsize(file_path)
+    file_ext = os.path.splitext(file_obj.name.rstrip("/"))[1].lower()
+    content_type = "audio/ogg" if file_ext == ".opus" else (file_obj.mime_type or "audio/mpeg")
+    range_header = request.META.get("HTTP_RANGE", "").strip()
+    range_match = re.match(r"bytes=(\d+)-(\d+)?", range_header) if range_header else None
+
+    response = None
+    if range_match:
+        start_byte = int(range_match.group(1))
+        end_byte = int(range_match.group(2)) if range_match.group(2) else file_size - 1
+        if start_byte >= file_size or end_byte < start_byte:
+            return HttpResponse(status=416)
+        if end_byte >= file_size:
+            end_byte = file_size - 1
+        length = end_byte - start_byte + 1
+
+        def iter_range(f, start, length):
+            try:
+                f.seek(start)
+                remaining = length
+                while remaining > 0:
+                    chunk = f.read(min(65536, remaining))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+                    yield chunk
+            finally:
+                f.close()
+
+        response = HttpResponse(iter_range(open(file_path, "rb"), start_byte, length), status=206, content_type=content_type)
+        response["Content-Range"] = f"bytes {start_byte}-{end_byte}/{file_size}"
+        response["Content-Length"] = str(length)
+    else:
+        response = FileResponse(open(file_path, "rb"), content_type=content_type)
+        response["Content-Length"] = str(file_size)
+
+    response["Accept-Ranges"] = "bytes"
+    response["Content-Disposition"] = f'inline; filename="{quote(os.path.basename(file_path))}"'
+    return response
 
 
 def download(request, id):
@@ -688,3 +744,30 @@ def create_text_file(request):
     )
     _adjust_folder_sizes(parent, stat_size)
     return JsonResponse({"ok": True, "id": file_obj.id, "name": file_obj.name, "size": file_obj.file_size})
+
+
+@require_GET
+def folder_audio(request, id):
+    """Return audio files under a folder recursively for playlist playback."""
+    folder = get_object_or_404(File, pk=id, is_folder=True)
+    # Gather descendant folder IDs
+    folder_ids = [folder.id]
+    frontier = [folder.id]
+    while frontier:
+        children = list(File.objects.filter(parent_id__in=frontier, is_folder=True).values_list("id", flat=True))
+        folder_ids.extend(children)
+        frontier = children
+
+    items = File.objects.filter(
+        parent_id__in=folder_ids, is_folder=False
+    ).order_by("path")
+
+    result = []
+    for item in items:
+        if item.is_audio and item.path and os.path.exists(item.path):
+            result.append({
+                "id": item.id,
+                "name": item.name,
+                "url": f"/files/stream-audio/{item.id}/",
+            })
+    return JsonResponse({"tracks": result, "folder": folder.name})

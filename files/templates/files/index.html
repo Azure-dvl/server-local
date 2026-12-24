@@ -18,7 +18,7 @@
                 <span>Inicio</span>
             </a>
             {% if current_folder and current_folder.parent %}
-                <a href="{% url 'files.index' %}?file={{ current_folder.parent.id }}" class="btn-secondary">
+                <a href="{% url 'files.index' %}?file={{ current_folder.parent.id }}" class="btn-secondary btn-back-nav">
                     <span class="material-icons" aria-hidden="true">arrow_back</span>
                     <span>Atrás</span>
                 </a>
@@ -43,157 +43,44 @@
         </div>
     </div>
 
-    <!-- Breadcrumbs (ruta de navegación) -->
-    <div class="breadcrumbs">
-        <span class="material-icons breadcrumbs-home" aria-hidden="true">folder_open</span>
-        {% for crumb in breadcrumbs %}
-            {% if not forloop.first %}<span class="breadcrumb-separator">/</span>{% endif %}
-            {% if crumb.id %}
-                <a href="{% url 'files.index' %}?file={{ crumb.id }}">{{ crumb.name }}</a>
-            {% else %}
-                <a href="{% url 'files.index' %}">{{ crumb.name }}</a>
-            {% endif %}
-        {% endfor %}
+    <div id="filesContent">
+        {% include "files/partial_list.html" %}
     </div>
+</div>
 
-    <!-- Carpeta actual -->
-    {% if current_folder %}
-        <div class="current-folder">
-            <span class="material-icons" aria-hidden="true">folder</span>
-            <span>Carpeta actual: <strong>{{ current_folder.name }}</strong></span>
+<!-- Reproductor de musica flotante -->
+<div id="musicPlayer" class="music-player" aria-label="Reproductor de música">
+    <audio id="musicAudio" preload="metadata"></audio>
+    <div class="music-player-bar">
+        <div class="music-now">
+            <span class="material-icons music-cover" aria-hidden="true">album</span>
+            <div class="music-now-text">
+                <div class="music-title" id="musicTitle">Sin canción</div>
+                <div class="music-subtitle" id="musicSubtitle">Reproductor en segundo plano</div>
+            </div>
         </div>
-    {% else %}
-        <div class="current-folder muted">
-            <span class="material-icons" aria-hidden="true">info</span>
-            <span>Vista raíz. La subida de archivos está deshabilitada aquí; entra a una carpeta.</span>
+        <div class="music-controls">
+            <button type="button" class="music-btn" onclick="musicPrev()" title="Anterior"><span class="material-icons">skip_previous</span></button>
+            <button type="button" class="music-btn main" id="musicPlayBtn" onclick="musicToggle()" title="Reproducir/Pausar"><span class="material-icons">play_arrow</span></button>
+            <button type="button" class="music-btn" onclick="musicNext()" title="Siguiente"><span class="material-icons">skip_next</span></button>
         </div>
-    {% endif %}
-
-    <div id="statusMessage" class="status-message" style="display:none;"></div>
-
-    <!-- Tabla de Carpetas -->
-    {% if folders %}
-    <div class="panel">
-        <div class="panel-header">
-            <h2><span class="material-icons" aria-hidden="true">folder</span> Carpetas</h2>
+        <div class="music-progress-wrap">
+            <span class="music-time" id="musicCurrentTime">0:00</span>
+            <input type="range" id="musicSeek" class="music-seek" min="0" max="100" value="0" step="0.1" aria-label="Progreso">
+            <span class="music-time" id="musicDuration">0:00</span>
         </div>
-        <div class="table-wrap">
-            <table class="files-table">
-                <thead>
-                    <tr>
-                        <th>Nombre</th>
-                        <th class="col-size">Tamaño</th>
-                        <th class="col-actions">Acciones</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for folder in folders %}
-                        <tr>
-                            <td class="name-cell" data-label="Nombre">
-                                <div class="name-main">
-                                    <span class="material-icons folder-icon" aria-hidden="true">folder</span>
-                                    <a class="item-link" href="{% url 'files.index' %}?file={{ folder.id }}">{{ folder.name }}</a>
-                                </div>
-                            </td>
-                            <td class="col-size" data-label="Tamaño">{{ folder.file_size | filesizeformat }}</td>
-                            <td class="col-actions" data-label="Acciones">
-                                <div class="actions">
-                                    <a href="{% url 'download_folder' id=folder.id %}" class="btn-chip" title="Descargar carpeta">
-                                        <span class="material-icons" aria-hidden="true">download</span>
-                                        <span class="btn-chip-text">Descargar</span>
-                                    </a>
-                                    <button type="button" class="btn-chip" onclick="openRenameModal({{ folder.id }}, '{{ folder.name|escapejs }}', true)" title="Renombrar carpeta">
-                                        <span class="material-icons" aria-hidden="true">drive_file_rename_outline</span>
-                                        <span class="btn-chip-text">Renombrar</span>
-                                    </button>
-                                    <button type="button" class="btn-chip danger" onclick="deleteItem({{ folder.id }}, '{{ folder.name|escapejs }}', true)" title="Eliminar carpeta">
-                                        <span class="material-icons" aria-hidden="true">delete</span>
-                                        <span class="btn-chip-text">Borrar</span>
-                                    </button>
-                                </div>
-                            </td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+        <div class="music-extra">
+            <button type="button" class="music-btn" onclick="togglePlaylistPanel()" title="Lista de reproducción"><span class="material-icons">queue_music</span></button>
+            <button type="button" class="music-btn" onclick="closeMusicPlayer()" title="Cerrar reproductor"><span class="material-icons">close</span></button>
         </div>
     </div>
-    {% endif %}
-
-    <!-- Tabla de Archivos -->
-    {% if files %}
-    <div class="panel">
-        <div class="panel-header">
-            <h2><span class="material-icons" aria-hidden="true">description</span> Archivos</h2>
+    <div id="playlistPanel" class="playlist-panel">
+        <div class="playlist-header">
+            <strong>Lista de reproducción</strong>
+            <button type="button" class="music-btn" onclick="clearPlaylist()" title="Vaciar lista"><span class="material-icons">delete_sweep</span></button>
         </div>
-        <div class="table-wrap">
-            <table class="files-table">
-                <thead>
-                    <tr>
-                        <th>Nombre</th>
-                        <th class="col-size">Tamaño</th>
-                        <th class="col-actions">Acciones</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for file in files %}
-                        <tr data-file-row="{{ file.id }}">
-                            <td class="name-cell" data-label="Nombre">
-                                <div class="name-main">
-                                    {% if file.is_video %}
-                                        <span class="material-icons video-icon" aria-hidden="true">movie</span>
-                                    {% elif file.name|lower|slice:"-3:" == ".md" or file.name|lower|slice:"-4:" == ".txt" %}
-                                        <span class="material-icons md-icon" aria-hidden="true">article</span>
-                                    {% else %}
-                                        <span class="material-icons file-icon" aria-hidden="true">insert_drive_file</span>
-                                    {% endif %}
-                                    <span class="file-name">{{ file.name }}</span>
-                                </div>
-                            </td>
-                            <td class="col-size" data-label="Tamaño">{{ file.file_size | filesizeformat }}</td>
-                            <td class="col-actions" data-label="Acciones">
-                                <div class="actions">
-                                    {% if file.is_video %}
-                                        <button type="button" class="btn-chip" onclick="openVideoModal('{% url 'stream_file' id=file.id %}', '{{ file.name|escapejs }}')" title="Reproducir video">
-                                            <span class="material-icons" aria-hidden="true">play_circle</span>
-                                            <span class="btn-chip-text">Reproducir</span>
-                                        </button>
-                                    {% endif %}
-                                    {% if file.name|lower|slice:"-3:" == ".md" or file.name|lower|slice:"-4:" == ".txt" %}
-                                        <button type="button" class="btn-chip" onclick="openEditorModal({{ file.id }}, '{{ file.name|escapejs }}')" title="Editar/Ver">
-                                            <span class="material-icons" aria-hidden="true">edit_note</span>
-                                            <span class="btn-chip-text">Editar</span>
-                                        </button>
-                                    {% endif %}
-                                    <a href="{% url 'download' id=file.id %}" class="btn-chip" title="Descargar archivo">
-                                        <span class="material-icons" aria-hidden="true">download</span>
-                                        <span class="btn-chip-text">Descargar</span>
-                                    </a>
-                                    <button type="button" class="btn-chip" onclick="openRenameModal({{ file.id }}, '{{ file.name|escapejs }}', false)" title="Renombrar">
-                                        <span class="material-icons" aria-hidden="true">drive_file_rename_outline</span>
-                                        <span class="btn-chip-text">Renombrar</span>
-                                    </button>
-                                    <button type="button" class="btn-chip danger" onclick="deleteItem({{ file.id }}, '{{ file.name|escapejs }}', false)" title="Eliminar">
-                                        <span class="material-icons" aria-hidden="true">delete</span>
-                                        <span class="btn-chip-text">Borrar</span>
-                                    </button>
-                                </div>
-                            </td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+        <ol id="playlistItems" class="playlist-items"></ol>
     </div>
-    {% endif %}
-
-    <!-- Mensaje si no hay contenido -->
-    {% if not folders and not files %}
-        <div class="empty-state">
-            <span class="material-icons" aria-hidden="true">folder_off</span>
-            <p>Esta carpeta está vacía.</p>
-        </div>
-    {% endif %}
 </div>
 
 <!-- Modal para video -->
@@ -396,6 +283,7 @@
 
     function showStatus(message, type = 'info') {
         const el = document.getElementById('statusMessage');
+        if (!el) return;
         el.textContent = message;
         el.className = 'status-message ' + type;
         el.style.display = 'block';
@@ -435,27 +323,11 @@
     }
 
     // ---------- Upload ----------
-    const uploadBtn = document.getElementById('btnOpenUpload');
     const uploadForm = document.getElementById('uploadForm');
     const uploadFileInput = document.getElementById('uploadFileInput');
     let pendingUploadFile = null;
 
-    if (uploadBtn) {
-        uploadBtn.addEventListener('click', () => {
-            if (uploadForm) uploadForm.reset();
-            pendingUploadFile = null;
-            const label = document.getElementById('uploadFileLabel');
-            if (label) label.textContent = 'Selecciona un archivo';
-            const progress = document.getElementById('uploadProgress');
-            const bar = document.getElementById('uploadProgressBar');
-            const text = document.getElementById('uploadProgressText');
-            if (progress) progress.style.display = 'none';
-            if (bar) bar.style.width = '0%';
-            if (text) text.textContent = 'Preparando subida...';
-            setUploadLoading(false);
-            openModal('uploadModal');
-        });
-    }
+    wireTopbarButtons();
     function closeUploadModal() { closeModal('uploadModal'); }
 
     if (uploadFileInput) {
@@ -868,7 +740,6 @@
     document.getElementById('editorTextarea').addEventListener('input', updatePreview);
 
     // ---------- Create text file (.md/.txt) ----------
-    const createTextBtn = document.getElementById('btnOpenCreateText');
     const createTextForm = document.getElementById('createTextForm');
 
     function openCreateTextModal() {
@@ -879,10 +750,6 @@
         setTimeout(() => document.getElementById('newTextFileName').focus(), 50);
     }
     function closeCreateTextModal() { closeModal('createTextModal'); }
-
-    if (createTextBtn) {
-        createTextBtn.addEventListener('click', openCreateTextModal);
-    }
 
     if (createTextForm) {
         createTextForm.addEventListener('submit', async (e) => {
@@ -957,6 +824,328 @@
         closeVideoModal();
         applyPreviewLayout();
     });
+
+    // ---------- AJAX folder navigation (keeps the floating player alive) ----------
+    let currentFilesUrl = window.location.pathname + window.location.search;
+
+    function setTopbarForContext(canUpload) {
+        const right = document.querySelector('.topbar-right');
+        if (!right) return;
+        const hasButtons = right.querySelector('#btnOpenUpload');
+        if (canUpload && !hasButtons) {
+            right.innerHTML = `
+                <button type="button" class="btn-secondary" id="btnOpenCreateText">
+                    <span class="material-icons" aria-hidden="true">note_add</span>
+                    <span>Nuevo .md/.txt</span>
+                </button>
+                <button type="button" class="btn-primary" id="btnOpenUpload">
+                    <span class="material-icons" aria-hidden="true">upload_file</span>
+                    <span>Subir archivo</span>
+                </button>`;
+            wireTopbarButtons();
+        } else if (!canUpload && hasButtons) {
+            right.innerHTML = '';
+        }
+        // Rebuild topbar-left back button according to context
+        const left = document.querySelector('.topbar-left');
+        if (left) {
+            let backHref = "{% url 'files.index' %}";
+            let backLabel = 'Volver';
+            const ctx = document.getElementById('filesContext');
+            const parentId = ctx && ctx.dataset.parentId;
+            const showBack = Boolean(ctx && ctx.dataset.hasCurrent === '1');
+            if (parentId) {
+                backHref = "{% url 'files.index' %}?file=" + parentId;
+                backLabel = 'Atrás';
+            }
+            left.innerHTML = `
+                <a href="{% url 'index.index' %}" class="btn-secondary">
+                    <span class="material-icons" aria-hidden="true">home</span>
+                    <span>Inicio</span>
+                </a>
+                ${showBack ? `<a href="${backHref}" class="btn-secondary btn-back-nav">
+                    <span class="material-icons" aria-hidden="true">arrow_back</span>
+                    <span>${backLabel}</span>
+                </a>` : ''}`;
+        }
+    }
+
+
+    async function navigateToFiles(url, pushHistory = true) {
+        try {
+            const resp = await fetch(url, {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            if (!resp.ok) throw new Error('No se pudo cargar la carpeta');
+            const html = await resp.text();
+            const container = document.getElementById('filesContent');
+            container.innerHTML = html;
+            const hasRoot = container.querySelector('.current-folder.muted') !== null;
+            setTopbarForContext(!hasRoot);
+            currentFilesUrl = url;
+            if (pushHistory) window.history.pushState({}, '', url);
+            closeVideoModal();
+        } catch (err) {
+            showStatus(err.message || 'Error al navegar', 'error');
+        }
+    }
+
+    document.addEventListener('click', function(event) {
+        const link = event.target.closest('a.item-link, .breadcrumbs a, .btn-back-nav');
+        if (!link) return;
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || link.target === '_blank') return;
+        const href = link.getAttribute('href');
+        if (!href || !href.includes('files') || href.startsWith('#')) return;
+        // Only intercept /files/ navigation links
+        if (!href.startsWith('/files/') && !href.startsWith("{% url 'files.index' %}")) return;
+        event.preventDefault();
+        navigateToFiles(href);
+    });
+
+    window.addEventListener('popstate', () => {
+        navigateToFiles(window.location.pathname + window.location.search, false);
+    });
+
+    function wireTopbarButtons() {
+        const uploadBtn = document.getElementById('btnOpenUpload');
+        const createTextBtn = document.getElementById('btnOpenCreateText');
+        if (uploadBtn) {
+            uploadBtn.addEventListener('click', () => {
+                if (uploadForm) uploadForm.reset();
+                pendingUploadFile = null;
+                const label = document.getElementById('uploadFileLabel');
+                if (label) label.textContent = 'Selecciona un archivo';
+                const progress = document.getElementById('uploadProgress');
+                const bar = document.getElementById('uploadProgressBar');
+                const text = document.getElementById('uploadProgressText');
+                if (progress) progress.style.display = 'none';
+                if (bar) bar.style.width = '0%';
+                if (text) text.textContent = 'Preparando subida...';
+                setUploadLoading(false);
+                openModal('uploadModal');
+            });
+        }
+        if (createTextBtn) {
+            createTextBtn.addEventListener('click', openCreateTextModal);
+        }
+    }
+
+    // ---------- Floating music player & playlist ----------
+    const musicAudio = document.getElementById('musicAudio');
+    let playlist = [];
+    let currentTrackIndex = -1;
+    let musicWasPlayingBeforeVideo = false;
+    const MUSIC_STORAGE_KEY = 'homeserver_playlist_v1';
+
+    function formatTime(seconds) {
+        if (!isFinite(seconds) || seconds < 0) return '0:00';
+        const m = Math.floor(seconds / 60);
+        const s = Math.floor(seconds % 60);
+        return `${m}:${String(s).padStart(2, '0')}`;
+    }
+
+    function savePlaylist() {
+        try { localStorage.setItem(MUSIC_STORAGE_KEY, JSON.stringify(playlist)); } catch (_) {}
+    }
+    function loadPlaylist() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(MUSIC_STORAGE_KEY) || '[]');
+            if (Array.isArray(saved)) playlist = saved;
+        } catch (_) {}
+    }
+
+    function renderPlaylist() {
+        const ol = document.getElementById('playlistItems');
+        ol.innerHTML = '';
+        playlist.forEach((track, idx) => {
+            const li = document.createElement('li');
+            li.className = (idx === currentTrackIndex) ? 'active' : '';
+            li.innerHTML = `
+                <span class="playlist-index">${idx + 1}</span>
+                <span class="playlist-name" onclick="musicPlayIndex(${idx})">${escapeHtml(track.name)}</span>
+                <button type="button" class="music-btn" onclick="removeFromPlaylist(${idx})" title="Quitar"><span class="material-icons">close</span></button>`;
+            ol.appendChild(li);
+        });
+        if (!playlist.length) {
+            ol.innerHTML = '<li class="playlist-empty">La lista está vacía</li>';
+        }
+    }
+
+    function updateMusicUI() {
+        const title = document.getElementById('musicTitle');
+        const subtitle = document.getElementById('musicSubtitle');
+        const playIcon = document.querySelector('#musicPlayBtn .material-icons');
+        if (currentTrackIndex >= 0 && playlist[currentTrackIndex]) {
+            title.textContent = playlist[currentTrackIndex].name;
+            subtitle.textContent = `Pista ${currentTrackIndex + 1} de ${playlist.length}`;
+            playIcon.textContent = musicAudio.paused ? 'play_arrow' : 'pause';
+            document.getElementById('musicPlayer').classList.add('has-track');
+        } else {
+            title.textContent = 'Sin canción';
+            subtitle.textContent = 'Reproductor en segundo plano';
+            playIcon.textContent = 'play_arrow';
+            document.getElementById('musicPlayer').classList.remove('has-track');
+        }
+        renderPlaylist();
+    }
+
+    function musicLoadIndex(idx, autoplay = true) {
+        if (idx < 0 || idx >= playlist.length) return;
+        currentTrackIndex = idx;
+        const track = playlist[idx];
+        musicAudio.src = track.url;
+        musicAudio.load();
+        updateMusicUI();
+        if (autoplay) {
+            musicAudio.play().catch(() => {
+                showStatus('El navegador bloqueó la reproducción automática. Pulsa play.', 'info');
+            });
+        }
+    }
+
+    function musicToggle() {
+        if (!playlist.length) return;
+        if (currentTrackIndex < 0) { musicLoadIndex(0); return; }
+        if (musicAudio.paused) musicAudio.play().catch(() => {});
+        else musicAudio.pause();
+    }
+    function musicNext() {
+        if (!playlist.length) return;
+        const next = currentTrackIndex + 1;
+        if (next >= playlist.length) { musicAudio.pause(); musicAudio.currentTime = 0; return; }
+        musicLoadIndex(next);
+    }
+    function musicPrev() {
+        if (!playlist.length) return;
+        if (musicAudio.currentTime > 3) { musicAudio.currentTime = 0; return; }
+        musicLoadIndex(Math.max(0, currentTrackIndex - 1));
+    }
+    function musicPlayIndex(idx) { musicLoadIndex(idx); }
+    function removeFromPlaylist(idx) {
+        playlist.splice(idx, 1);
+        if (idx === currentTrackIndex) {
+            musicAudio.pause();
+            musicAudio.src = '';
+            currentTrackIndex = -1;
+        } else if (idx < currentTrackIndex) {
+            currentTrackIndex--;
+        }
+        savePlaylist();
+        updateMusicUI();
+    }
+    function clearPlaylist() {
+        playlist = [];
+        currentTrackIndex = -1;
+        musicAudio.pause();
+        musicAudio.src = '';
+        savePlaylist();
+        updateMusicUI();
+    }
+    function togglePlaylistPanel() {
+        document.getElementById('playlistPanel').classList.toggle('open');
+    }
+    function closeMusicPlayer() {
+        musicAudio.pause();
+        document.getElementById('musicPlayer').classList.remove('visible');
+    }
+    function revealMusicPlayer() {
+        document.getElementById('musicPlayer').classList.add('visible');
+    }
+    function showMusicPlayerIfNeeded() {
+        if (playlist.length) revealMusicPlayer();
+    }
+
+    function addAudioToQueue(id, name) {
+        const url = `/files/stream-audio/${id}/`;
+        if (playlist.some(t => t.url === url)) {
+            showStatus('Ya está en la lista de reproducción.', 'info');
+            return;
+        }
+        playlist.push({ id, name, url });
+        savePlaylist();
+        if (currentTrackIndex < 0) {
+            musicLoadIndex(playlist.length - 1);
+        }
+        updateMusicUI();
+        revealMusicPlayer();
+        showStatus('Añadido a la lista de reproducción.', 'success');
+    }
+
+    function playAudioNow(id, name) {
+        const url = `/files/stream-audio/${id}/`;
+        const existingIdx = playlist.findIndex(t => t.url === url);
+        if (existingIdx >= 0) {
+            musicLoadIndex(existingIdx);
+        } else {
+            playlist.push({ id, name, url });
+            savePlaylist();
+            musicLoadIndex(playlist.length - 1);
+        }
+        revealMusicPlayer();
+    }
+
+    async function playFolderAudio(id, folderName) {
+        try {
+            const resp = await fetch(`/files/folder-audio/${id}/`);
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || data.error) throw new Error(data.error || 'No se pudo cargar la carpeta');
+            const tracks = data.tracks || [];
+            if (!tracks.length) {
+                showStatus('No hay archivos de audio en esta carpeta.', 'info');
+                return;
+            }
+            let firstNewIdx = -1;
+            tracks.forEach(t => {
+                if (!playlist.some(p => p.url === t.url)) {
+                    if (firstNewIdx === -1) firstNewIdx = playlist.length;
+                    playlist.push({ id: t.id, name: t.name, url: t.url });
+                }
+            });
+            savePlaylist();
+            if (firstNewIdx >= 0) musicLoadIndex(firstNewIdx);
+            else if (currentTrackIndex < 0) musicLoadIndex(0);
+            updateMusicUI();
+            revealMusicPlayer();
+            showStatus(`${tracks.length} pista(s) de "${folderName}" en la lista.`, 'success');
+        } catch (err) {
+            showStatus(err.message || 'Error al cargar audio de la carpeta', 'error');
+        }
+    }
+
+    musicAudio.addEventListener('ended', () => { musicNext(); });
+    musicAudio.addEventListener('play', () => { updateMusicUI(); revealMusicPlayer(); });
+    musicAudio.addEventListener('pause', () => { updateMusicUI(); });
+    musicAudio.addEventListener('timeupdate', () => {
+        document.getElementById('musicCurrentTime').textContent = formatTime(musicAudio.currentTime);
+        if (isFinite(musicAudio.duration)) {
+            document.getElementById('musicDuration').textContent = formatTime(musicAudio.duration);
+            document.getElementById('musicSeek').value = (musicAudio.currentTime / musicAudio.duration) * 100;
+        }
+    });
+    document.getElementById('musicSeek').addEventListener('input', (e) => {
+        if (isFinite(musicAudio.duration)) {
+            musicAudio.currentTime = (Number(e.target.value) / 100) * musicAudio.duration;
+        }
+    });
+
+    // Auto-pause music when a video starts
+    const originalOpenVideoModal = window.openVideoModal;
+    window.openVideoModal = function(videoUrl, videoName) {
+        musicWasPlayingBeforeVideo = !musicAudio.paused;
+        if (musicWasPlayingBeforeVideo) musicAudio.pause();
+        originalOpenVideoModal(videoUrl, videoName);
+    };
+    const originalCloseVideoModal = window.closeVideoModal;
+    window.closeVideoModal = function() {
+        originalCloseVideoModal();
+        // Do not auto-resume; user controls playback explicitly.
+    };
+
+    // Init player
+    loadPlaylist();
+    updateMusicUI();
+    showMusicPlayerIfNeeded();
+
 </script>
 </body>
 </html>
