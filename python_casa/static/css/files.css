@@ -185,9 +185,10 @@ a:hover {
     border-radius: var(--radius);
     box-shadow: var(--shadow);
     margin-bottom: 18px;
-    overflow: hidden;
+    overflow: visible;
 }
 .panel-header {
+    border-radius: var(--radius) var(--radius) 0 0;
     padding: 14px 16px;
     border-bottom: 1px solid var(--border);
     background: #fbfdff;
@@ -202,7 +203,7 @@ a:hover {
 }
 .table-wrap {
     width: 100%;
-    overflow-x: auto;
+    overflow: visible;
 }
 .files-table {
     width: 100%;
@@ -807,4 +808,76 @@ a:hover {
     .music-player-bar { gap: 8px; padding: 8px 10px; }
     .music-progress-wrap { order: 3; flex-basis: 100%; }
     .music-extra { margin-left: auto; }
+}
+
+/* ---------- Row 3-dot menu, clickable media/text names, transfer modal ---------- */
+.media-name, .text-name {
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-underline-offset: 3px;
+}
+.media-name:hover, .text-name:hover {
+    color: var(--primary);
+    text-decoration-color: currentColor;
+}
+
+.row-menu {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+.row-menu .menu-trigger {
+    color: #475569;
+    padding: 5px;
+}
+.row-menu-dropdown {
+    display: none;
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    z-index: 400;
+    min-width: 165px;
+    background: #fff;
+    border: 1px solid #d7e1ec;
+    border-radius: 10px;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
+    padding: 4px;
+}
+.row-menu.open .row-menu-dropdown { display: block; }
+.row-menu-dropdown button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    border: none;
+    background: transparent;
+    color: #334155;
+    text-align: left;
+    padding: 8px 10px;
+    border-radius: 7px;
+    font-size: 13px;
+    cursor: pointer;
+}
+.row-menu-dropdown button:hover { background: #eef4fb; }
+.row-menu-dropdown button .material-icons { font-size: 18px; color: #64748b; }
+.row-menu-dropdown button.danger { color: #b91c1c; }
+.row-menu-dropdown button.danger .material-icons { color: #b91c1c; }
+.row-menu-dropdown button.danger:hover { background: #fee2e2; }
+
+.editor-layout.preview-only {
+    grid-template-columns: 1fr;
+}
+.radio-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: #334155;
+    margin: 6px 0;
+}
+.radio-option input { accent-color: var(--primary); }
+.row-menu.drop-up .row-menu-dropdown {
+    top: auto;
+    bottom: calc(100% + 4px);
 }

@@ -361,6 +361,39 @@ def _adjust_folder_sizes(folder: File | None, delta: int):
         cur = cur.parent
 
 
+def _folder_descendant_ids(folder_id: int) -> set[int]:
+    """Return the ID of the folder and all its descendant folders."""
+    ids = {folder_id}
+    frontier = [folder_id]
+    while frontier:
+        children = list(
+            File.objects.filter(parent_id__in=frontier, is_folder=True).values_list("id", flat=True)
+        )
+        new_ids = [cid for cid in children if cid not in ids]
+        ids.update(new_ids)
+        frontier = new_ids
+    return ids
+
+
+def _is_descendant_path(child_path: str, parent_path: str) -> bool:
+    base = _norm(parent_path).rstrip(os.sep)
+    target = _norm(child_path)
+    return target == base or target.startswith(base + os.sep)
+
+
+def _remove_existing_destination(dest_path: str, parent: File, name: str) -> int:
+    """Remove an existing target on disk and its DB record(s); return removed size."""
+    existing = File.objects.filter(parent=parent, name=name).first()
+    removed_size = (existing.file_size or 0) if existing else 0
+    if existing:
+        existing.delete()
+    if os.path.isdir(dest_path):
+        shutil.rmtree(dest_path)
+    elif os.path.exists(dest_path):
+        os.remove(dest_path)
+    return removed_size
+
+
 @require_GET
 def file_content(request, id):
     file_obj = get_object_or_404(File, pk=id, is_folder=False)
@@ -771,3 +804,228 @@ def folder_audio(request, id):
                 "url": f"/files/stream-audio/{item.id}/",
             })
     return JsonResponse({"tracks": result, "folder": folder.name})
+
+
+@require_GET
+def folder_tree(request):
+    """List all folders for the move/copy destination picker (optionally excluding a subtree)."""
+    exclude_raw = (request.GET.get("exclude") or "").strip()
+    exclude_ids = set()
+    if exclude_raw.isdigit():
+        exclude_ids = _folder_descendant_ids(int(exclude_raw))
+
+    roots = [str(p).rstrip("/") for p in (getattr(settings, "INDEX_PATHS", []) or []) if p]
+    items = []
+    for f in File.objects.filter(is_folder=True).order_by("path"):
+        if f.id in exclude_ids:
+            continue
+        label = (f.path or f.name or "").rstrip("/")
+        for root in roots:
+            if label == root:
+                label = "(raíz indexada)"
+                break
+            if label.startswith(root + "/"):
+                label = label[len(root) + 1:]
+                break
+        items.append({
+            "id": f.id,
+            "name": (f.name or "").rstrip("/"),
+            "parent_id": f.parent_id,
+            "label": label or f.name,
+        })
+    return JsonResponse({"folders": items})
+
+
+@csrf_exempt
+@require_POST
+def create_folder(request):
+    """Create a new folder inside an indexed folder (disabled at root)."""
+    try:
+        payload = json.loads(request.body.decode("utf-8") or "{}")
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "JSON inválido"}, status=400)
+
+    parent_id = payload.get("parent")
+    if not parent_id:
+        return JsonResponse({"error": "La creación en Inicio está deshabilitada. Entra a una carpeta."}, status=400)
+
+    parent = get_object_or_404(File, pk=parent_id, is_folder=True)
+    parent_dir = _ensure_parent_dir(parent)
+
+    name = _safe_filename(payload.get("name", ""))
+    if not name:
+        return JsonResponse({"error": "Nombre de carpeta inválido"}, status=400)
+
+    dest_path = os.path.join(parent_dir, name)
+    if not _is_within_allowed(dest_path):
+        return JsonResponse({"error": "Ruta no permitida"}, status=403)
+
+    if os.path.exists(dest_path) or File.objects.filter(parent=parent, name=name, is_folder=True).exists():
+        return JsonResponse({"conflict": True, "error": f"Ya existe una carpeta llamada '{name}'."}, status=409)
+
+    try:
+        os.makedirs(dest_path, exist_ok=False)
+    except FileExistsError:
+        return JsonResponse({"conflict": True, "error": f"Ya existe una carpeta llamada '{name}'."}, status=409)
+    except PermissionError:
+        return JsonResponse({"error": "No hay permisos para crear carpetas en esta ruta (montaje de solo lectura)."}, status=403)
+    except OSError as e:
+        if getattr(e, "errno", None) == 30:
+            return JsonResponse({"error": "El sistema de archivos está en solo lectura. Quita ':ro' del volumen para permitir crear carpetas."}, status=403)
+        return JsonResponse({"error": f"No se pudo crear la carpeta: {e}"}, status=500)
+
+    file_obj = File.objects.create(
+        server=parent.server,
+        is_folder=True,
+        name=name,
+        path=dest_path,
+        parent=parent,
+        file_size=0,
+        last_modified=os.path.getmtime(dest_path),
+    )
+    return JsonResponse({"ok": True, "id": file_obj.id, "name": name, "parent_id": parent.id})
+
+
+def _transfer_item(request, id, move: bool):
+    """Move or copy a file/folder (including its subtree) to another folder."""
+    file_obj = get_object_or_404(File, pk=id)
+    try:
+        payload = json.loads(request.body.decode("utf-8") or "{}")
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "JSON inválido"}, status=400)
+
+    target_id = payload.get("target")
+    if not target_id:
+        return JsonResponse({"error": "Selecciona una carpeta destino"}, status=400)
+    target = get_object_or_404(File, pk=target_id, is_folder=True)
+    dest_dir = _ensure_parent_dir(target)
+
+    source_path = (file_obj.path or "").rstrip(os.sep)
+    if not source_path or not os.path.exists(source_path):
+        return JsonResponse({"error": "El origen no existe en disco"}, status=404)
+    if not _is_within_allowed(source_path):
+        return JsonResponse({"error": "Ruta de origen no permitida"}, status=403)
+
+    # Never allow moving/copying a folder into itself or one of its descendants
+    if file_obj.is_folder and _is_descendant_path(dest_dir, source_path):
+        return JsonResponse({"error": "No se puede seleccionar la propia carpeta o una subcarpeta como destino."}, status=400)
+
+    base_name = os.path.basename(source_path)
+    dest_path = os.path.join(dest_dir, base_name)
+    action = (payload.get("action") or "rename").strip().lower()
+
+    conflict = os.path.exists(dest_path) or File.objects.filter(
+        parent=target, name=base_name, is_folder=file_obj.is_folder
+    ).exists()
+    removed_size = 0
+    if conflict:
+        if action == "rename":
+            base_name = _unique_name(dest_dir, base_name)
+            dest_path = os.path.join(dest_dir, base_name)
+        elif action == "overwrite":
+            removed_size = _remove_existing_destination(dest_path, target, base_name)
+            _adjust_folder_sizes(target, -removed_size)
+        else:
+            return JsonResponse({
+                "conflict": True,
+                "message": f"Ya existe '{base_name}' en la carpeta destino.",
+            }, status=409)
+
+    if not _is_within_allowed(dest_path):
+        return JsonResponse({"error": "Ruta destino no permitida"}, status=403)
+
+    old_parent = file_obj.parent
+    source_size = file_obj.file_size or 0
+    db_old_prefix = source_path
+
+    try:
+        if move:
+            shutil.move(source_path, dest_path)
+        elif file_obj.is_folder:
+            shutil.copytree(source_path, dest_path)
+        else:
+            shutil.copy2(source_path, dest_path)
+    except PermissionError:
+        return JsonResponse({"error": "No hay permisos para esta operación (montaje de solo lectura)."}, status=403)
+    except OSError as e:
+        if getattr(e, "errno", None) == 30:
+            return JsonResponse({"error": "El sistema de archivos está en solo lectura. Quita ':ro' del volumen."}, status=403)
+        return JsonResponse({"error": f"No se pudo {'mover' if move else 'copiar'}: {e}"}, status=500)
+
+    if move:
+        file_obj.name = base_name + ("/" if file_obj.is_folder else "")
+        file_obj.path = dest_path
+        file_obj.parent = target
+        file_obj.server = target.server
+        if os.path.exists(dest_path):
+            file_obj.last_modified = os.path.getmtime(dest_path)
+            if not file_obj.is_folder:
+                file_obj.file_size = os.path.getsize(dest_path)
+            # recalculate is_video / mime_type via model save()
+            file_obj.is_video = False
+            file_obj.mime_type = None
+        file_obj.save()
+
+        if file_obj.is_folder:
+            for child in File.objects.filter(path__startswith=db_old_prefix + os.sep):
+                if child.path.startswith(db_old_prefix + os.sep):
+                    child.path = dest_path + child.path[len(db_old_prefix):]
+                    child.save()
+
+        _adjust_folder_sizes(old_parent, -source_size)
+        _adjust_folder_sizes(target, source_size)
+        return JsonResponse({
+            "ok": True, "id": file_obj.id, "name": base_name,
+            "target_id": target.id, "action": "move",
+        })
+
+    # Copy: create DB entry (and subtree entries for folders)
+    new_size = os.path.getsize(dest_path) if os.path.isfile(dest_path) else 0
+    new_root = File.objects.create(
+        server=target.server,
+        is_folder=file_obj.is_folder,
+        name=base_name + ("/" if file_obj.is_folder else ""),
+        file_size=new_size,
+        last_modified=os.path.getmtime(dest_path),
+        path=dest_path,
+        parent=target,
+    )
+    total_size = new_size
+    if file_obj.is_folder:
+        descendants = list(
+            File.objects.filter(path__startswith=db_old_prefix + os.sep).order_by("path")
+        )
+        mapping = {file_obj.id: new_root.id}
+        for child in descendants:
+            rel = child.path[len(db_old_prefix):]
+            child_path = dest_path + rel
+            new_child = File.objects.create(
+                server=target.server,
+                is_folder=child.is_folder,
+                name=child.name,
+                file_size=child.file_size,
+                last_modified=child.last_modified,
+                path=child_path,
+                parent_id=mapping.get(child.parent_id, new_root.id),
+            )
+            mapping[child.id] = new_child.id
+            if not child.is_folder:
+                total_size += child.file_size or 0
+
+    _adjust_folder_sizes(target, total_size)
+    return JsonResponse({
+        "ok": True, "id": new_root.id, "name": base_name,
+        "target_id": target.id, "action": "copy",
+    })
+
+
+@csrf_exempt
+@require_POST
+def move_item(request, id):
+    return _transfer_item(request, id, move=True)
+
+
+@csrf_exempt
+@require_POST
+def copy_item(request, id):
+    return _transfer_item(request, id, move=False)

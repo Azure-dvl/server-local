@@ -169,12 +169,16 @@ Representa un archivo o carpeta indexado.
 | `stream/<int:id>/` | `stream_file` | `stream_file` | GET (video, soporte `Range`) |
 | `stream-audio/<int:id>/` | `stream_audio` | `stream_audio` | GET (audio, soporte `Range`) |
 | `folder-audio/<int:id>/` | `folder_audio` | `folder_audio` | GET (JSON de pistas de una carpeta) |
+| `folder-tree/` | `folder_tree` | `files.folder_tree` | GET (JSON de carpetas para mover/copiar) |
 | `download-folder/<int:id>/` | `download_folder` | `download_folder` | GET (ZIP) |
 | `upload/` | `upload_file` | `files.upload` | POST |
 | `create-text/` | `create_text_file` | `files.create_text` | POST |
+| `create-folder/` | `create_folder` | `files.create_folder` | POST |
 | `item/<int:id>/content/` | `file_content` | `files.content` | GET |
 | `item/<int:id>/save/` | `save_file_content` | `files.save_content` | POST |
 | `item/<int:id>/rename/` | `rename_item` | `files.rename` | POST |
+| `item/<int:id>/move/` | `move_item` | `files.move` | POST |
+| `item/<int:id>/copy/` | `copy_item` | `files.copy` | POST |
 | `item/<int:id>/delete/` | `delete_item` | `files.delete_item` | POST |
 
 ### API de indexación (`files/urls_api.py`)
@@ -214,7 +218,10 @@ Representa un archivo o carpeta indexado.
 - `upload_file(request)` (`POST`): requiere `parent` (subida en Inicio deshabilitada), valida ruta, nombre y `_is_within_allowed`. Si hay conflicto (`409`) devuelve `{"conflict": True, ...}` y el cliente ofrece **sobreescribir**, **renombrar automáticamente** o **cancelar** (`action=overwrite|rename`). Captura `PermissionError` / `errno 30` (solo lectura) con mensajes claros. Crea o actualiza el registro `File` y ajusta tamaños de carpetas.
 - `file_content(request, id)` (`GET`): devuelve `{"id","name","ext","content"}` para `.md`/`.txt` (máx. 5 MB).
 - `save_file_content(request, id)` (`POST`): escribe de forma atómica vía archivo `.tmp_save` + `os.replace`, valida permisos/ruta, actualiza tamaño/fecha y propaga deltas.
-- `create_text_file(request, id)` (`POST`): crea un `.md`/`.txt` vacío dentro de una carpeta (deshabilitado en Inicio), con control de conflictos y propagación de tamaño.
+- `create_text_file(request)` (`POST`): crea un `.md`/`.txt` vacío dentro de una carpeta (deshabilitado en Inicio), con control de conflictos y propagación de tamaño.
+- `create_folder(request)` (`POST`): crea una carpeta en disco y su registro `File(is_folder=True)` dentro de una carpeta existente (deshabilitado en Inicio), con saneamiento de nombre, control de conflictos (`409`) y manejo de permisos/solo lectura.
+- `folder_tree(request)` (`GET`): lista todas las carpetas con etiqueta legible para el selector de destino; acepta `?exclude=<id>` para omitir una carpeta y sus descendientes (movimiento).
+- `move_item(request, id)` / `copy_item(request, id)` (`POST`, vía `_transfer_item`): mueven (`shutil.move`) o copian (`shutil.copy2` / `shutil.copytree`) un archivo o carpeta a otra carpeta, actualizando BD y rutas de descendientes y propagando tamaños. Impiden seleccionar la propia carpeta o un descendiente como destino; ante colisiones permiten `action=rename` (renombrar automáticamente, default) o `action=overwrite` (sobrescribir destino), y devuelven `409` en caso contrario. Capturan errores de permisos/solo lectura.
 - `rename_item(request, id)` (`POST`): renombra en disco y BD, detecta conflictos (`409`), actualiza `path` de descendientes si es carpeta y recalcula `is_video`/`mime_type`.
 - `delete_item(request, id)` (`POST`): elimina archivo o carpeta (`shutil.rmtree`) en disco y registro en BD (cascade), ajustando tamaños de carpetas padre.
 
@@ -250,15 +257,17 @@ Comando: `python manage.py load_files`
 ## 7.2. Explorador (`files/templates/files/index.html` + `partial_list.html`)
 - Iconos de Material Icons y FontAwesome; estilos responsivos en `static/css/files.css` (tablas adaptativas en móvil, botones tipo chip, modales).
 - `index.html` contiene:
-  - Barra superior (`Inicio`, `Atrás/Volver`, botones `Nuevo .md/.txt` y `Subir archivo` solo dentro de carpetas).
+  - Barra superior (`Inicio`, `Atrás/Volver`, botones `Nueva carpeta`, `Nuevo .md/.txt` y `Subir archivo` solo dentro de carpetas).
   - `<div id="filesContent">` que incluye `partial_list.html`.
-  - Modales persistentes: subida (con barra de progreso, porcentaje, velocidad y ETA vía XHR; confirmación de conflicto), creación de texto, editor `.md`/`.txt` (con vista previa Markdown ligera en JS), renombrar, eliminar y reproductor de video (`<video>` sobre `/files/stream/<id>/`).
+  - Modales persistentes: subida (con barra de progreso, porcentaje, velocidad y ETA vía XHR; confirmación de conflicto), creación de texto, creación de carpeta, mover/copiar (selector de destino + estrategia de conflicto), editor `.md`/`.txt` (abre primero en **vista previa** y permite pasar a **Editar** con el botón del encabezado; renderizador Markdown ligero en JS), renombrar, eliminar y reproductor de video (`<video>` sobre `/files/stream/<id>/`).
   - **Reproductor de música flotante** (`#musicPlayer`) en segundo plano.
 - `partial_list.html` contiene:
   - `<div id="filesContext" data-has-current="..." data-parent-id="...">` usado para reconstruir el botón "Atrás" tras navegación AJAX.
   - Breadcrumbs, indicador de carpeta actual, `#statusMessage` y tablas de carpetas y archivos.
-  - En carpetas: entrar, **Escuchar** (carga todo el audio recursivo), descargar ZIP, renombrar, borrar.
-  - En archivos: icono según tipo (`movie`, `audiotrack`, `article`, `insert_drive_file`), **Reproducir** (video) o **Escuchar / Añadir** (audio), **Editar** (`.md`/`.txt`), descargar, renombrar, borrar.
+  - Las acciones **Renombrar, Mover, Copiar y Borrar** están agrupadas en un menú de 3 puntos (`more_vert`) por fila, tanto en carpetas como en archivos.
+  - En carpetas: entrar al hacer clic en el nombre, **Escuchar** (carga todo el audio recursivo), descargar ZIP y menú de 3 puntos.
+  - En archivos: icono según tipo (`movie`, `audiotrack`, `article`, `insert_drive_file`); al hacer clic en el **nombre** se reproduce video, se reproduce música o se abre la vista previa de `.md`/`.txt` respectivamente. También hay chips de acción (**Reproducir/Escuchar/Añadir**, **Ver/Editar**, **Descargar**) y el menú de 3 puntos.
+  - Las operaciones de gestión refrescan el listado por AJAX (`refreshFiles()`), sin recargar la página ni interrumpir la música.
 
 ### Navegación AJAX y reproductor flotante
 - `navigateToFiles(url)` obtiene `partial_list.html` con `X-Requested-With: XMLHttpRequest`, reemplaza `#filesContent`, actualiza la barra superior y usa `history.pushState`/`popstate`. Intercepta `a.item-link`, `.breadcrumbs a` y `.btn-back-nav` para no recargar la página.
@@ -314,7 +323,7 @@ docker compose exec web python manage.py load_files
 - Los errores de montaje de solo lectura (`PermissionError`, `errno 30`) se capturan y devuelven mensajes JSON claros; en Docker hay que montar sin `:ro`.
 - `cleanup_orphaned_files()` elimina registros de BD si la ruta física no existe (útil para sincronizar, pero destructivo si el almacenamiento se monta temporalmente mal).
 - `load_files` publica la estructura completa cuando detecta archivos nuevos, lo cual puede ser costoso en árboles grandes.
-- El editor admite `.md` y `.txt` de hasta 5 MB; la vista previa Markdown es un renderizador ligero en JS (no dependencia externa).
+- El editor admite `.md` y `.txt` de hasta 5 MB; se abre primero en vista previa y luego permite editar; la vista previa Markdown es un renderizador ligero en JS (no dependencia externa).
 - La lista de reproducción del reproductor flotante se guarda en `localStorage` del navegador (no en el servidor).
 - Quedan remanentes de versiones anteriores (`main.py`, `catalogos.css`, `users.css`) y `files/tests.py` solo contiene el scaffolding de Django.
 
@@ -325,7 +334,7 @@ docker compose exec web python manage.py load_files
 **HomeServer** ofrece un servidor doméstico simple con:
 - indexación jerárquica de archivos vía comando `load_files` + API local,
 - exploración web responsiva con navegación AJAX,
-- gestión de archivos (subida con control de conflictos, creación y edición de `.md`/`.txt`, renombrado y borrado) con validación de rutas permitidas,
+- gestión de archivos (subida con control de conflictos, creación de carpetas y de `.md`/`.txt`, vista previa y edición, mover, copiar, renombrado y borrado) con validación de rutas permitidas,
 - descarga de archivos y carpetas en ZIP con caché,
 - streaming de video y audio con soporte de `Range`,
 - reproductor de música flotante en segundo plano con lista de reproducción y pausa automática al abrir un video,
