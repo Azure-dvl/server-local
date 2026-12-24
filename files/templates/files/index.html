@@ -113,11 +113,10 @@
             </button>
         </div>
         <div class="modal-body">
-            {% if can_upload %}
-            <p class="modal-help">Destino: <strong>{{ current_folder.name }}</strong></p>
+            <p class="modal-help">Destino: <strong id="uploadTargetName">{{ current_folder.name|default:"" }}</strong></p>
             <form id="uploadForm">
                 {% csrf_token %}
-                <input type="hidden" name="parent" id="uploadParent" value="{{ current_folder.id }}">
+                <input type="hidden" name="parent" id="uploadParent" value="{{ current_folder.id|default:'' }}">
                 <label class="file-picker">
                     <span class="material-icons" aria-hidden="true">attach_file</span>
                     <span id="uploadFileLabel">Selecciona un archivo</span>
@@ -137,9 +136,6 @@
                 </div>
                 <div id="uploadProgressText" class="modal-help">Preparando subida...</div>
             </div>
-            {% else %}
-            <p>La subida está deshabilitada en Inicio. Entra a una carpeta para subir archivos.</p>
-            {% endif %}
         </div>
     </div>
 </div>
@@ -174,8 +170,7 @@
             </button>
         </div>
         <div class="modal-body">
-            {% if can_upload %}
-            <p class="modal-help">Se creará dentro de <strong>{{ current_folder.name }}</strong></p>
+            <p class="modal-help">Se creará dentro de <strong id="createTextTargetName">{{ current_folder.name|default:"" }}</strong></p>
             <form id="createTextForm">
                 <label class="field-label" for="newTextFileName">Nombre</label>
                 <input type="text" id="newTextFileName" class="text-input" placeholder="ej: notas" required>
@@ -192,9 +187,6 @@
                     </button>
                 </div>
             </form>
-            {% else %}
-            <p>Entra a una carpeta para crear archivos.</p>
-            {% endif %}
         </div>
     </div>
 </div>
@@ -343,6 +335,25 @@
     }
     const csrftoken = getCookie('csrftoken');
 
+    function getFilesContext() {
+        return document.getElementById('filesContext');
+    }
+    function currentFolderId() {
+        const id = getFilesContext() && getFilesContext().dataset.currentId;
+        return id ? Number(id) : null;
+    }
+    function syncCurrentFolderInModals() {
+        const ctx = getFilesContext();
+        const id = (ctx && ctx.dataset.currentId) || '';
+        const name = (ctx && ctx.dataset.currentName) || '';
+        const uploadParent = document.getElementById('uploadParent');
+        if (uploadParent) uploadParent.value = id;
+        const uploadTarget = document.getElementById('uploadTargetName');
+        if (uploadTarget) uploadTarget.textContent = name;
+        const textTarget = document.getElementById('createTextTargetName');
+        if (textTarget) textTarget.textContent = name;
+    }
+
     function showStatus(message, type = 'info') {
         const el = document.getElementById('statusMessage');
         if (!el) return;
@@ -389,6 +400,7 @@
     const uploadFileInput = document.getElementById('uploadFileInput');
     let pendingUploadFile = null;
 
+    syncCurrentFolderInModals();
     wireTopbarButtons();
     function closeUploadModal() { closeModal('uploadModal'); }
 
@@ -480,7 +492,7 @@
         }
         const selected = pendingUploadFile || file;
         const formData = new FormData();
-        formData.append('parent', document.getElementById('uploadParent').value);
+        formData.append('parent', currentFolderId() || '');
         formData.append('file', selected);
         if (action) formData.append('action', action);
 
@@ -844,7 +856,7 @@
                 const resp = await fetch("{% url 'files.create_text' %}", {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
-                    body: JSON.stringify({ parent: {{ current_folder.id|default:'null' }}, name, ext })
+                    body: JSON.stringify({ parent: currentFolderId(), name, ext })
                 });
                 const data = await resp.json().catch(() => ({}));
                 if (!resp.ok || data.error) throw new Error(data.error || 'No se pudo crear el archivo');
@@ -915,7 +927,7 @@
                 const resp = await fetch("{% url 'files.create_folder' %}", {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
-                    body: JSON.stringify({ parent: {{ current_folder.id|default:'null' }}, name })
+                    body: JSON.stringify({ parent: currentFolderId(), name })
                 });
                 const data = await resp.json().catch(() => ({}));
                 if (!resp.ok || data.error) throw new Error(data.error || 'No se pudo crear la carpeta');
@@ -1071,6 +1083,7 @@
     let currentFilesUrl = window.location.pathname + window.location.search;
 
     function setTopbarForContext(canUpload) {
+        syncCurrentFolderInModals();
         const right = document.querySelector('.topbar-right');
         if (!right) return;
         const hasButtons = right.querySelector('#btnOpenUpload');

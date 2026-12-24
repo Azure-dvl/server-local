@@ -1,4 +1,4 @@
-<div id="filesContext" data-has-current="{{ current_folder|yesno:'1,0' }}" data-parent-id="{{ current_folder.parent_id|default:'' }}"></div>
+<div id="filesContext" data-has-current="{{ current_folder|yesno:'1,0' }}" data-parent-id="{{ current_folder.parent_id|default:'' }}" data-current-id="{{ current_folder.id|default:'' }}" data-current-name="{{ current_folder.name|default:'' }}"></div>
 <!-- Breadcrumbs (ruta de navegación) -->
 <div class="breadcrumbs">
     <span class="material-icons breadcrumbs-home" aria-hidden="true">folder_open</span>

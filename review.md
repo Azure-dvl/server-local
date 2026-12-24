@@ -262,7 +262,7 @@ Comando: `python manage.py load_files`
   - Modales persistentes: subida (con barra de progreso, porcentaje, velocidad y ETA vía XHR; confirmación de conflicto), creación de texto, creación de carpeta, mover/copiar (selector de destino + estrategia de conflicto), editor `.md`/`.txt` (abre primero en **vista previa** y permite pasar a **Editar** con el botón del encabezado; renderizador Markdown ligero en JS), renombrar, eliminar y reproductor de video (`<video>` sobre `/files/stream/<id>/`).
   - **Reproductor de música flotante** (`#musicPlayer`) en segundo plano.
 - `partial_list.html` contiene:
-  - `<div id="filesContext" data-has-current="..." data-parent-id="...">` usado para reconstruir el botón "Atrás" tras navegación AJAX.
+  - `<div id="filesContext" data-has-current="..." data-parent-id="..." data-current-id="..." data-current-name="...">` usado para reconstruir el botón "Atrás" y para sincronizar dinámicamente la carpeta destino de los modales (`syncCurrentFolderInModals`, `currentFolderId`) tras navegación AJAX.
   - Breadcrumbs, indicador de carpeta actual, `#statusMessage` y tablas de carpetas y archivos.
   - Las acciones **Renombrar, Mover, Copiar y Borrar** están agrupadas en un menú de 3 puntos (`more_vert`) por fila, tanto en carpetas como en archivos.
   - En carpetas: entrar al hacer clic en el nombre, **Escuchar** (carga todo el audio recursivo), descargar ZIP y menú de 3 puntos.
@@ -270,7 +270,7 @@ Comando: `python manage.py load_files`
   - Las operaciones de gestión refrescan el listado por AJAX (`refreshFiles()`), sin recargar la página ni interrumpir la música.
 
 ### Navegación AJAX y reproductor flotante
-- `navigateToFiles(url)` obtiene `partial_list.html` con `X-Requested-With: XMLHttpRequest`, reemplaza `#filesContent`, actualiza la barra superior y usa `history.pushState`/`popstate`. Intercepta `a.item-link`, `.breadcrumbs a` y `.btn-back-nav` para no recargar la página.
+- `navigateToFiles(url)` obtiene `partial_list.html` con `X-Requested-With: XMLHttpRequest`, reemplaza `#filesContent`, actualiza la barra superior, sincroniza los formularios persistentes de subida/creación con la carpeta actual (`setTopbarForContext` → `syncCurrentFolderInModals`) y usa `history.pushState`/`popstate`. Intercepta `a.item-link`, `.breadcrumbs a` y `.btn-back-nav` para no recargar la página. Los formularios `#uploadForm`, `#createTextForm` y `#createFolderForm` están siempre en el DOM y envían `parent` desde `currentFolderId()`, de modo que funcionan tanto en carga inicial como tras navegar por AJAX.
 - El reproductor flotante se mantiene visible y reproduciendo mientras se navega por carpetas:
   - `<audio id="musicAudio">` con controles anterior / play-pausa / siguiente, barra de progreso (seek), tiempo, botón de lista y cerrar.
   - Funciones: `playAudioNow`, `addAudioToQueue`, `playFolderAudio`, `musicLoadIndex`, `musicToggle`, `musicNext`, `musicPrev`, `renderPlaylist`, `togglePlaylistPanel`, `clearPlaylist`, `closeMusicPlayer`.
