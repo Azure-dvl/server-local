@@ -4,6 +4,7 @@
   data-parent-id="{{ current_folder.parent_id|default:'' }}"
   data-current-id="{{ current_folder.id|default:'' }}"
   data-current-name="{{ current_folder.name|default:'' }}"
+  data-has-images="{{ has_images|yesno:'1,0' }}"
 ></div>
 <!-- Breadcrumbs (ruta de navegación) -->
 <div class="breadcrumbs">
@@ -171,6 +172,10 @@
               <span class="material-icons audio-icon" aria-hidden="true"
                 >audiotrack</span
               >
+              {% elif file.is_image %}
+              <span class="material-icons image-icon" aria-hidden="true"
+                >image</span
+              >
               {% elif file.name|lower|slice:"-3:" == ".md" or file.name|lower|slice:"-4:" == ".txt" %}
               <span class="material-icons md-icon" aria-hidden="true"
                 >article</span
@@ -193,6 +198,14 @@
                 href="#"
                 onclick="event.preventDefault(); playAudioNow({{ file.id }}, '{{ file.name|escapejs }}')"
                 title="Reproducir audio"
+                >{{ file.name }}</a
+              >
+              {% elif file.is_image %}
+              <a
+                class="item-link media-name"
+                href="#"
+                onclick="event.preventDefault(); openCurrentGalleryAt({{ file.id }})"
+                title="Ver en galería"
                 >{{ file.name }}</a
               >
               {% elif file.name|lower|slice:"-3:" == ".md" or file.name|lower|slice:"-4:" == ".txt" %}

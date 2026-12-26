@@ -32,12 +32,21 @@ class File(models.Model):
         ".mp3", ".opus", ".ogg", ".oga", ".wav", ".flac", ".m4a",
         ".aac", ".wma", ".aiff", ".aif", ".mid", ".midi",
     }
+    IMAGE_EXTENSIONS = {
+        ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".svg", ".avif",
+    }
 
     @property
     def is_audio(self):
         if self.is_folder or not self.name:
             return False
         return os.path.splitext(self.name.rstrip("/"))[1].lower() in self.AUDIO_EXTENSIONS
+
+    @property
+    def is_image(self):
+        if self.is_folder or not self.name:
+            return False
+        return os.path.splitext(self.name.rstrip("/"))[1].lower() in self.IMAGE_EXTENSIONS
 
     def save(self, *args, **kwargs):
         # Determinar si es video y el tipo MIME

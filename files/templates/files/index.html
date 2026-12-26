@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sistema de Archivos - HomeServer</title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
-    <link rel="stylesheet" href="{% static 'css/files.css' %}?v=2">
+    <link rel="stylesheet" href="{% static 'css/files.css' %}?v=3">
 </head>
 <body>
 <div class="page-shell">
@@ -29,6 +29,12 @@
             {% endif %}
         </div>
         <div class="topbar-right">
+            {% if has_images %}
+            <button type="button" class="btn-secondary" id="btnOpenGallery">
+                <span class="material-icons" aria-hidden="true">photo_library</span>
+                <span>Galería</span>
+            </button>
+            {% endif %}
             {% if can_upload %}
             <button type="button" class="btn-secondary" id="btnOpenCreateFolder">
                 <span class="material-icons" aria-hidden="true">create_new_folder</span>
@@ -40,7 +46,7 @@
             </button>
             <button type="button" class="btn-primary" id="btnOpenUpload">
                 <span class="material-icons" aria-hidden="true">upload_file</span>
-                <span>Subir archivo</span>
+                <span>Subir archivos</span>
             </button>
             {% endif %}
         </div>
@@ -103,11 +109,39 @@
     </div>
 </div>
 
+<!-- Modal galería de imágenes -->
+<div id="galleryModal" class="modal-overlay" aria-hidden="true">
+    <div class="modal-card modal-gallery">
+        <div class="modal-header">
+            <h3 id="galleryModalTitle"><span class="material-icons" aria-hidden="true">photo_library</span> Galería</h3>
+            <button type="button" class="icon-btn close-modal-btn" onclick="closeGalleryModal()" aria-label="Cerrar">
+                <span class="material-icons">close</span>
+            </button>
+        </div>
+        <div class="modal-body gallery-modal-body">
+            <div class="gallery-main">
+                <button type="button" class="gallery-nav prev" onclick="galleryPrev()" aria-label="Anterior">
+                    <span class="material-icons" aria-hidden="true">chevron_left</span>
+                </button>
+                <img id="galleryImage" class="gallery-image" src="" alt="Imagen">
+                <button type="button" class="gallery-nav next" onclick="galleryNext()" aria-label="Siguiente">
+                    <span class="material-icons" aria-hidden="true">chevron_right</span>
+                </button>
+            </div>
+            <div class="gallery-meta">
+                <span id="galleryName" class="gallery-name"></span>
+                <span id="galleryCounter" class="gallery-counter"></span>
+            </div>
+            <div id="galleryStrip" class="gallery-strip"></div>
+        </div>
+    </div>
+</div>
+
 <!-- Modal Upload -->
 <div id="uploadModal" class="modal-overlay" aria-hidden="true">
     <div class="modal-card">
         <div class="modal-header">
-            <h3><span class="material-icons" aria-hidden="true">upload_file</span> Subir archivo</h3>
+            <h3><span class="material-icons" aria-hidden="true">upload_file</span> Subir archivos</h3>
             <button type="button" class="icon-btn close-modal-btn" onclick="closeUploadModal()" aria-label="Cerrar">
                 <span class="material-icons">close</span>
             </button>
@@ -117,10 +151,15 @@
             <form id="uploadForm">
                 {% csrf_token %}
                 <input type="hidden" name="parent" id="uploadParent" value="{{ current_folder.id|default:'' }}">
-                <label class="file-picker">
+                <label class="file-picker" for="uploadFileInput">
                     <span class="material-icons" aria-hidden="true">attach_file</span>
-                    <span id="uploadFileLabel">Selecciona un archivo</span>
-                    <input type="file" name="file" id="uploadFileInput" required>
+                    <span id="uploadFileLabel">Seleccionar archivos (varios permitidos)</span>
+                    <input type="file" name="files" id="uploadFileInput" multiple>
+                </label>
+                <label class="file-picker" for="uploadFolderInput">
+                    <span class="material-icons" aria-hidden="true">folder_open</span>
+                    <span id="uploadFolderLabel">Seleccionar carpeta (sube su contenido y subcarpetas)</span>
+                    <input type="file" name="folder_files" id="uploadFolderInput" webkitdirectory directory multiple>
                 </label>
                 <div class="modal-actions">
                     <button type="button" class="btn-secondary" onclick="closeUploadModal()">Cancelar</button>
@@ -395,20 +434,57 @@
         closeModal('videoModal');
     }
 
-    // ---------- Upload ----------
+    // ---------- Upload (multiple files or a folder) ----------
     const uploadForm = document.getElementById('uploadForm');
     const uploadFileInput = document.getElementById('uploadFileInput');
-    let pendingUploadFile = null;
+    const uploadFolderInput = document.getElementById('uploadFolderInput');
+    let pendingUploadItems = null; // [{file, relPath}]
 
     syncCurrentFolderInModals();
     wireTopbarButtons();
     function closeUploadModal() { closeModal('uploadModal'); }
 
+    function resetUploadInputs() {
+        if (uploadFileInput) uploadFileInput.value = '';
+        if (uploadFolderInput) uploadFolderInput.value = '';
+        const fileLabel = document.getElementById('uploadFileLabel');
+        const folderLabel = document.getElementById('uploadFolderLabel');
+        if (fileLabel) fileLabel.textContent = 'Seleccionar archivos (varios permitidos)';
+        if (folderLabel) folderLabel.textContent = 'Seleccionar carpeta (sube su contenido y subcarpetas)';
+        pendingUploadItems = null;
+    }
+
+    function selectedUploadItems() {
+        const files = uploadFileInput && uploadFileInput.files ? Array.from(uploadFileInput.files) : [];
+        const folderFiles = uploadFolderInput && uploadFolderInput.files ? Array.from(uploadFolderInput.files) : [];
+        if (folderFiles.length) return folderFiles.map(f => ({ file: f, relPath: f.webkitRelativePath || f.name }));
+        return files.map(f => ({ file: f, relPath: f.name }));
+    }
+
+    function selectedUploadBytes(items) {
+        return items.reduce((sum, item) => sum + (item.file.size || 0), 0);
+    }
+
+    function updateUploadLabels() {
+        const fileLabel = document.getElementById('uploadFileLabel');
+        const folderLabel = document.getElementById('uploadFolderLabel');
+        const fileCount = (uploadFileInput && uploadFileInput.files && uploadFileInput.files.length) || 0;
+        const folderCount = (uploadFolderInput && uploadFolderInput.files && uploadFolderInput.files.length) || 0;
+        if (fileLabel) fileLabel.textContent = fileCount ? `${fileCount} archivo(s) seleccionados` : 'Seleccionar archivos (varios permitidos)';
+        if (folderLabel) folderLabel.textContent = folderCount ? `${folderCount} archivo(s) en carpeta seleccionados` : 'Seleccionar carpeta (sube su contenido y subcarpetas)';
+    }
+
     if (uploadFileInput) {
         uploadFileInput.addEventListener('change', () => {
-            const label = document.getElementById('uploadFileLabel');
-            const f = uploadFileInput.files && uploadFileInput.files[0];
-            label.textContent = f ? f.name : 'Selecciona un archivo';
+            // Choosing files clears folder selection (and vice versa)
+            if (uploadFileInput.files && uploadFileInput.files.length && uploadFolderInput) uploadFolderInput.value = '';
+            updateUploadLabels();
+        });
+    }
+    if (uploadFolderInput) {
+        uploadFolderInput.addEventListener('change', () => {
+            if (uploadFolderInput.files && uploadFolderInput.files.length && uploadFileInput) uploadFileInput.value = '';
+            updateUploadLabels();
         });
     }
 
@@ -484,16 +560,18 @@
 
     async function doUpload(action = '') {
         if (!uploadForm) return;
-        const fileInput = document.getElementById('uploadFileInput');
-        const file = fileInput.files && fileInput.files[0];
-        if (!file && !pendingUploadFile) {
-            showStatus('Selecciona un archivo primero.', 'error');
+        const items = (pendingUploadItems && pendingUploadItems.length) ? pendingUploadItems : selectedUploadItems();
+        if (!items.length) {
+            showStatus('Selecciona archivos o una carpeta primero.', 'error');
             return;
         }
-        const selected = pendingUploadFile || file;
+        const totalBytes = selectedUploadBytes(items);
         const formData = new FormData();
         formData.append('parent', currentFolderId() || '');
-        formData.append('file', selected);
+        for (const item of items) {
+            formData.append('files', item.file);
+        }
+        formData.append('relative_paths', JSON.stringify(items.map(it => it.relPath || it.file.name)));
         if (action) formData.append('action', action);
 
         const progress = document.getElementById('uploadProgress');
@@ -501,25 +579,25 @@
         const text = document.getElementById('uploadProgressText');
         progress.style.display = 'block';
         if (bar) bar.style.width = '0%';
-        if (text) text.textContent = `0% · 0 B / ${formatBytes(selected.size || 0)} · calculando velocidad...`;
+        if (text) text.textContent = `0% · 0 B / ${formatBytes(totalBytes)} · ${items.length} archivo(s) · calculando velocidad...`;
         setUploadLoading(true);
         try {
             const { status: respStatus, data } = await uploadWithProgress(formData);
             if (respStatus === 409 && data.conflict) {
-                pendingUploadFile = pendingUploadFile || file;
-                document.getElementById('conflictMessage').textContent = data.message || 'Ya existe un archivo con ese nombre.';
+                pendingUploadItems = items;
+                document.getElementById('conflictMessage').textContent = data.message || 'Ya existen archivos con ese nombre.';
                 openModal('conflictModal');
                 return;
             }
             if (respStatus < 200 || respStatus >= 300 || data.error) {
-                throw new Error(data.error || 'No se pudo subir el archivo');
+                throw new Error(data.error || 'No se pudo subir');
             }
             if (bar) bar.style.width = '100%';
-            if (text) text.textContent = `100% · ${formatBytes(selected.size || 0)} completado`;
-            pendingUploadFile = null;
+            if (text) text.textContent = `100% · ${formatBytes(totalBytes)} completado · ${data.count || items.length} archivo(s)`;
+            pendingUploadItems = null;
             closeUploadModal();
             closeConflictModal();
-            showStatus('Archivo subido correctamente.', 'success');
+            showStatus((data.count || items.length) === 1 ? 'Archivo subido correctamente.' : `${data.count || items.length} archivos subidos correctamente.`, 'success');
             setTimeout(() => refreshFiles(), 400);
         } catch (err) {
             showStatus(err.message || 'Error al subir', 'error');
@@ -531,13 +609,13 @@
     if (uploadForm) {
         uploadForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-            pendingUploadFile = null;
+            pendingUploadItems = null;
             await doUpload('');
         });
     }
 
     function closeConflictModal(clearPending = true) {
-        if (clearPending) pendingUploadFile = null;
+        if (clearPending) pendingUploadItems = null;
         closeModal('conflictModal');
     }
     async function resolveUploadConflict(action) {
@@ -1035,11 +1113,12 @@
 
     // ---------- Modal close handlers ----------
     window.addEventListener('click', function(event) {
-        const overlays = ['videoModal', 'uploadModal', 'conflictModal', 'renameModal', 'editorModal', 'createTextModal', 'createFolderModal', 'transferModal'];
+        const overlays = ['videoModal', 'galleryModal', 'uploadModal', 'conflictModal', 'renameModal', 'editorModal', 'createTextModal', 'createFolderModal', 'transferModal'];
         overlays.forEach(id => {
             const modal = document.getElementById(id);
             if (event.target === modal) {
                 if (id === 'videoModal') closeVideoModal();
+                else if (id === 'galleryModal') closeGalleryModal();
                 else if (id === 'conflictModal') closeConflictModal();
                 else closeModal(id);
             }
@@ -1047,8 +1126,12 @@
     });
 
     document.addEventListener('keydown', function(event) {
+        const galleryOpen = document.getElementById('galleryModal').style.display === 'flex';
+        if (galleryOpen && event.key === 'ArrowLeft') { event.preventDefault(); galleryPrev(); return; }
+        if (galleryOpen && event.key === 'ArrowRight') { event.preventDefault(); galleryNext(); return; }
         if (event.key === 'Escape') {
             closeVideoModal();
+            closeGalleryModal();
             closeUploadModal();
             closeConflictModal();
             closeRenameModal();
@@ -1082,13 +1165,19 @@
     // ---------- AJAX folder navigation (keeps the floating player alive) ----------
     let currentFilesUrl = window.location.pathname + window.location.search;
 
-    function setTopbarForContext(canUpload) {
+    function setTopbarForContext(canUpload, hasImages) {
         syncCurrentFolderInModals();
+        const ctx = document.getElementById('filesContext');
+        const showGallery = typeof hasImages === 'boolean' ? hasImages : Boolean(ctx && ctx.dataset.hasImages === '1');
         const right = document.querySelector('.topbar-right');
-        if (!right) return;
-        const hasButtons = right.querySelector('#btnOpenUpload');
-        if (canUpload && !hasButtons) {
-            right.innerHTML = `
+        if (right) {
+            const galleryHtml = showGallery ? `
+                <button type="button" class="btn-secondary" id="btnOpenGallery">
+                    <span class="material-icons" aria-hidden="true">photo_library</span>
+                    <span>Galería</span>
+                </button>` : '';
+            if (canUpload) {
+                right.innerHTML = `${galleryHtml}
                 <button type="button" class="btn-secondary" id="btnOpenCreateFolder">
                     <span class="material-icons" aria-hidden="true">create_new_folder</span>
                     <span>Nueva carpeta</span>
@@ -1099,18 +1188,18 @@
                 </button>
                 <button type="button" class="btn-primary" id="btnOpenUpload">
                     <span class="material-icons" aria-hidden="true">upload_file</span>
-                    <span>Subir archivo</span>
+                    <span>Subir archivos</span>
                 </button>`;
+            } else {
+                right.innerHTML = galleryHtml;
+            }
             wireTopbarButtons();
-        } else if (!canUpload && hasButtons) {
-            right.innerHTML = '';
         }
         // Rebuild topbar-left back button according to context
         const left = document.querySelector('.topbar-left');
         if (left) {
             let backHref = "{% url 'files.index' %}";
             let backLabel = 'Volver';
-            const ctx = document.getElementById('filesContext');
             const parentId = ctx && ctx.dataset.parentId;
             const showBack = Boolean(ctx && ctx.dataset.hasCurrent === '1');
             if (parentId) {
@@ -1139,11 +1228,14 @@
             const html = await resp.text();
             const container = document.getElementById('filesContent');
             container.innerHTML = html;
+            const ctx = container.querySelector('#filesContext');
             const hasRoot = container.querySelector('.current-folder.muted') !== null;
-            setTopbarForContext(!hasRoot);
+            const hasImages = Boolean(ctx && ctx.dataset.hasImages === '1');
+            setTopbarForContext(!hasRoot, hasImages);
             currentFilesUrl = url;
             if (pushHistory) window.history.pushState({}, '', url);
             closeVideoModal();
+            closeGalleryModal();
         } catch (err) {
             showStatus(err.message || 'Error al navegar', 'error');
         }
@@ -1169,15 +1261,17 @@
         const uploadBtn = document.getElementById('btnOpenUpload');
         const createTextBtn = document.getElementById('btnOpenCreateText');
         const createFolderBtn = document.getElementById('btnOpenCreateFolder');
+        const galleryBtn = document.getElementById('btnOpenGallery');
+        if (galleryBtn) {
+            galleryBtn.addEventListener('click', openGalleryModal);
+        }
         if (createFolderBtn) {
             createFolderBtn.addEventListener('click', openCreateFolderModal);
         }
         if (uploadBtn) {
             uploadBtn.addEventListener('click', () => {
                 if (uploadForm) uploadForm.reset();
-                pendingUploadFile = null;
-                const label = document.getElementById('uploadFileLabel');
-                if (label) label.textContent = 'Selecciona un archivo';
+                resetUploadInputs();
                 const progress = document.getElementById('uploadProgress');
                 const bar = document.getElementById('uploadProgressBar');
                 const text = document.getElementById('uploadProgressText');
@@ -1191,6 +1285,96 @@
         if (createTextBtn) {
             createTextBtn.addEventListener('click', openCreateTextModal);
         }
+    }
+
+    // ---------- Image gallery ----------
+    let galleryImages = [];
+    let galleryIndex = 0;
+
+    async function fetchGalleryImages() {
+        const folderId = currentFolderId();
+        if (!folderId) return { images: [], folder: 'Galería' };
+        const resp = await fetch(`/files/folder-images/${folderId}/`);
+        if (!resp.ok) throw new Error('No se pudo cargar la galería');
+        return await resp.json();
+    }
+
+    async function openGalleryModal() {
+        try {
+            const data = await fetchGalleryImages();
+            galleryImages = data.images || [];
+            galleryIndex = 0;
+            if (!galleryImages.length) {
+                showStatus('No hay imágenes en esta carpeta.', 'info');
+                return;
+            }
+            const title = document.getElementById('galleryModalTitle');
+            title.innerHTML = '<span class="material-icons" aria-hidden="true">photo_library</span> ' + (data.folder || 'Galería');
+            renderGallery();
+            openModal('galleryModal');
+        } catch (err) {
+            showStatus(err.message || 'Error al abrir galería', 'error');
+        }
+    }
+
+    async function openCurrentGalleryAt(fileId) {
+        try {
+            const data = await fetchGalleryImages();
+            galleryImages = data.images || [];
+            const idx = galleryImages.findIndex(img => img.id === fileId);
+            galleryIndex = idx >= 0 ? idx : 0;
+            if (!galleryImages.length) {
+                showStatus('No hay imágenes en esta carpeta.', 'info');
+                return;
+            }
+            const title = document.getElementById('galleryModalTitle');
+            title.innerHTML = '<span class="material-icons" aria-hidden="true">photo_library</span> ' + (data.folder || 'Galería');
+            renderGallery();
+            openModal('galleryModal');
+        } catch (err) {
+            showStatus(err.message || 'Error al abrir galería', 'error');
+        }
+    }
+
+    function renderGallery() {
+        const img = document.getElementById('galleryImage');
+        const name = document.getElementById('galleryName');
+        const counter = document.getElementById('galleryCounter');
+        const strip = document.getElementById('galleryStrip');
+        const current = galleryImages[galleryIndex];
+        if (!current) return;
+        img.src = current.url;
+        img.alt = current.name || 'Imagen';
+        name.textContent = current.name || '';
+        counter.textContent = `${galleryIndex + 1} / ${galleryImages.length}`;
+        strip.innerHTML = galleryImages.map((item, idx) => `
+            <button type="button" class="gallery-thumb ${idx === galleryIndex ? 'active' : ''}" onclick="galleryGoTo(${idx})" title="${escapeHtml(item.name)}">
+                <img src="${item.url}" alt="${escapeHtml(item.name)}" loading="lazy">
+            </button>
+        `).join('');
+        const active = strip.querySelector('.gallery-thumb.active');
+        if (active) active.scrollIntoView({ block: 'nearest', inline: 'center' });
+    }
+
+    function galleryGoTo(idx) {
+        if (!galleryImages.length) return;
+        galleryIndex = Math.max(0, Math.min(idx, galleryImages.length - 1));
+        renderGallery();
+    }
+    function galleryPrev() {
+        if (!galleryImages.length) return;
+        galleryIndex = (galleryIndex - 1 + galleryImages.length) % galleryImages.length;
+        renderGallery();
+    }
+    function galleryNext() {
+        if (!galleryImages.length) return;
+        galleryIndex = (galleryIndex + 1) % galleryImages.length;
+        renderGallery();
+    }
+    function closeGalleryModal() {
+        const img = document.getElementById('galleryImage');
+        if (img) img.src = '';
+        closeModal('galleryModal');
     }
 
     // ---------- Floating music player & playlist ----------

@@ -4,6 +4,7 @@ import re
 from shlex import quote
 import time
 import zipfile
+from django.db.models import Q
 from django.shortcuts import render, get_object_or_404, redirect
 from django.http import HttpResponse, JsonResponse, FileResponse, Http404
 from django.views.generic import TemplateView
@@ -79,12 +80,23 @@ class FileListView(TemplateView):
         else:
             folders, files = _resolve_root_children()
 
+        has_images = False
+        if current_folder:
+            folder_ids = _folder_descendant_ids(current_folder.id)
+            image_filter = Q()
+            for ext in File.IMAGE_EXTENSIONS:
+                image_filter |= Q(name__iendswith=ext)
+            has_images = File.objects.filter(
+                parent_id__in=folder_ids, is_folder=False
+            ).filter(image_filter).exists()
+
         return {
             "folders": folders,
             "files": files,
             "current_folder": current_folder,
             "breadcrumbs": breadcrumbs,
             "can_upload": bool(current_folder and current_folder.path),
+            "has_images": has_images,
         }
 
     def get_breadcrumbs(self, folder):
@@ -449,82 +461,161 @@ def save_file_content(request, id):
     return JsonResponse({"ok": True, "id": file_obj.id, "name": file_obj.name, "size": file_obj.file_size})
 
 
+def _upload_folder_parts(relative_path: str) -> list[str]:
+    """Sanitize the relative directory parts of a webkitRelativePath upload."""
+    parts = (relative_path or "").replace("\\", "/").split("/")[:-1]
+    out = []
+    for part in parts:
+        safe = _safe_filename(part)
+        if safe:
+            out.append(safe)
+    return out
+
+
+def _ensure_upload_subfolders(parent: File, parts: list[str]):
+    """Create nested folders on disk and in DB, returning the deepest (folder, path)."""
+    cur_folder = parent
+    cur_dir = _ensure_parent_dir(parent)
+    for part in parts:
+        candidate = os.path.join(cur_dir, part)
+        if not _is_within_allowed(candidate):
+            raise PermissionError("Ruta no permitida")
+        os.makedirs(candidate, exist_ok=True)
+        db_folder = File.objects.filter(parent=cur_folder, name=part, is_folder=True).first()
+        if not db_folder:
+            db_folder = File.objects.create(
+                server=cur_folder.server,
+                is_folder=True,
+                name=part,
+                path=candidate,
+                parent=cur_folder,
+                file_size=0,
+            )
+        cur_folder = db_folder
+        cur_dir = candidate
+    return cur_folder, cur_dir
+
+
 @csrf_exempt
 @require_POST
 def upload_file(request):
-    """Upload file into a specific folder (disabled at root by UI and API)."""
+    """Upload one or multiple files and folders into a specific folder (disabled at root)."""
     parent_id = request.POST.get("parent")
     if not parent_id:
         return JsonResponse({"error": "La subida en Inicio está deshabilitada. Entra a una carpeta."}, status=400)
     parent = get_object_or_404(File, pk=parent_id, is_folder=True)
     parent_dir = _ensure_parent_dir(parent)
 
-    upload = request.FILES.get("file")
-    if not upload:
+    uploads = request.FILES.getlist("files") or request.FILES.getlist("file")
+    if not uploads:
         return JsonResponse({"error": "No se recibió ningún archivo"}, status=400)
 
-    original_name = _safe_filename(upload.name)
-    if not original_name:
-        return JsonResponse({"error": "Nombre de archivo inválido"}, status=400)
+    try:
+        relative_paths = json.loads(request.POST.get("relative_paths") or "[]")
+    except json.JSONDecodeError:
+        relative_paths = []
+    if not isinstance(relative_paths, list):
+        relative_paths = []
+    relative_paths += [""] * max(0, len(uploads) - len(relative_paths))
 
     action = (request.POST.get("action") or "").strip().lower()  # '', overwrite, rename
-    dest_path = os.path.join(parent_dir, original_name)
-    if not _is_within_allowed(dest_path):
-        return JsonResponse({"error": "Ruta no permitida"}, status=403)
+    plan = []
+    for upload, rel_path in zip(uploads, relative_paths):
+        name = _safe_filename(upload.name)
+        if not name:
+            return JsonResponse({"error": f"Nombre de archivo inválido: {upload.name}"}, status=400)
+        parts = _upload_folder_parts(rel_path)
+        dest_dir = os.path.join(parent_dir, *parts)
+        dest_path = os.path.join(dest_dir, name)
+        if not _is_within_allowed(dest_path):
+            return JsonResponse({"error": "Ruta no permitida"}, status=403)
+        existing = None
+        if not parts:
+            existing = File.objects.filter(parent=parent, name=name, is_folder=False).first()
+        else:
+            existing = File.objects.filter(path=dest_path, is_folder=False).first()
+        plan.append({
+            "upload": upload,
+            "parts": parts,
+            "dir": dest_dir,
+            "path": dest_path,
+            "name": name,
+            "existing": existing,
+            "conflict": os.path.exists(dest_path) or existing is not None,
+            "display": "/".join(parts + [name]),
+        })
 
-    existing = File.objects.filter(parent=parent, name=original_name, is_folder=False).first()
-    if os.path.exists(dest_path) or existing:
-        if action not in {"overwrite", "rename"}:
-            return JsonResponse({
-                "conflict": True,
-                "message": f"Ya existe un archivo llamado '{original_name}' en esta carpeta.",
-                "name": original_name,
-            }, status=409)
-        if action == "rename":
-            original_name = _unique_name(parent_dir, original_name)
-            dest_path = os.path.join(parent_dir, original_name)
-            existing = File.objects.filter(parent=parent, name=original_name, is_folder=False).first()
+    conflicts = [item["display"] for item in plan if item["conflict"]]
+    if conflicts and action not in {"overwrite", "rename"}:
+        if len(conflicts) == 1:
+            message = f"Ya existe un archivo llamado '{conflicts[0]}'."
+        else:
+            message = f"Ya existen {len(conflicts)} archivos con el mismo nombre (por ejemplo '{conflicts[0]}')."
+        return JsonResponse({
+            "conflict": True,
+            "message": message,
+            "conflicts": conflicts,
+            "name": conflicts[0],
+        }, status=409)
 
-    # Save to disk (overwrite or new)
-    try:
-        with open(dest_path, "wb+") as dest:
-            for chunk in upload.chunks():
-                dest.write(chunk)
-    except PermissionError:
-        return JsonResponse({"error": "No hay permisos para escribir en la carpeta destino. Si usas Docker, monta la carpeta sin ':ro'."}, status=403)
-    except OSError as e:
-        if getattr(e, "errno", None) == 30:  # Read-only file system
-            return JsonResponse({"error": "La carpeta destino está en un volumen de solo lectura. Para subir archivos, monta la ruta con permisos de escritura (quita ':ro' en docker-compose)."}, status=403)
-        return JsonResponse({"error": f"No se pudo guardar el archivo en disco: {e}"}, status=500)
+    results = []
+    for item in plan:
+        target_folder, target_dir = _ensure_upload_subfolders(parent, item["parts"])
+        name = item["name"]
+        existing = item["existing"]
+        dest_path = os.path.join(target_dir, name)
+        if item["conflict"] and action == "rename":
+            name = _unique_name(target_dir, name)
+            dest_path = os.path.join(target_dir, name)
+            existing = None
+        if not _is_within_allowed(dest_path):
+            return JsonResponse({"error": "Ruta no permitida"}, status=403)
 
-    stat_size = os.path.getsize(dest_path)
-    stat_mtime = os.path.getmtime(dest_path)
-    old_size = existing.file_size if existing else 0
-    if existing:
-        file_obj = existing
-        file_obj.name = original_name
-        file_obj.path = dest_path
-        file_obj.file_size = stat_size
-        file_obj.last_modified = stat_mtime
-        file_obj.parent = parent
-        file_obj.server = parent.server
-        file_obj.save()
-    else:
-        file_obj = File.objects.create(
-            server=parent.server,
-            is_folder=False,
-            name=original_name,
-            file_size=stat_size,
-            last_modified=stat_mtime,
-            path=dest_path,
-            parent=parent,
-        )
+        try:
+            with open(dest_path, "wb+") as dest:
+                for chunk in item["upload"].chunks():
+                    dest.write(chunk)
+        except PermissionError:
+            return JsonResponse({"error": "No hay permisos para escribir en la carpeta destino. Si usas Docker, monta la carpeta sin ':ro'."}, status=403)
+        except OSError as e:
+            if getattr(e, "errno", None) == 30:  # Read-only file system
+                return JsonResponse({"error": "La carpeta destino está en un volumen de solo lectura. Para subir archivos, monta la ruta con permisos de escritura (quita ':ro' en docker-compose)."}, status=403)
+            return JsonResponse({"error": f"No se pudo guardar el archivo en disco: {e}"}, status=500)
 
-    # Update parent folder sizes (best effort)
-    delta = stat_size - old_size
-    _adjust_folder_sizes(parent, delta)
+        stat_size = os.path.getsize(dest_path)
+        stat_mtime = os.path.getmtime(dest_path)
+        old_size = existing.file_size if existing else 0
+        if existing:
+            file_obj = existing
+            file_obj.name = name
+            file_obj.path = dest_path
+            file_obj.file_size = stat_size
+            file_obj.last_modified = stat_mtime
+            file_obj.parent = target_folder
+            file_obj.server = target_folder.server
+            file_obj.save()
+        else:
+            file_obj = File.objects.create(
+                server=target_folder.server,
+                is_folder=False,
+                name=name,
+                file_size=stat_size,
+                last_modified=stat_mtime,
+                path=dest_path,
+                parent=target_folder,
+            )
+        _adjust_folder_sizes(target_folder, stat_size - old_size)
+        results.append({"id": file_obj.id, "name": item["display"] if item["parts"] else file_obj.name, "size": file_obj.file_size})
 
-    return JsonResponse({"ok": True, "id": file_obj.id, "name": file_obj.name, "size": file_obj.file_size})
+    first = results[0] if results else {}
+    return JsonResponse({
+        "ok": True,
+        "files": results,
+        "count": len(results),
+        "id": first.get("id"),
+        "name": first.get("name"),
+        "size": first.get("size"),
+    })
 
 
 @csrf_exempt
@@ -804,6 +895,24 @@ def folder_audio(request, id):
                 "url": f"/files/stream-audio/{item.id}/",
             })
     return JsonResponse({"tracks": result, "folder": folder.name})
+
+
+@require_GET
+def folder_images(request, id):
+    """Return image files under a folder recursively for the gallery viewer."""
+    folder = get_object_or_404(File, pk=id, is_folder=True)
+    folder_ids = _folder_descendant_ids(folder.id)
+    items = File.objects.filter(parent_id__in=folder_ids, is_folder=False).order_by("path")
+
+    result = []
+    for item in items:
+        if item.is_image and item.path and os.path.exists(item.path):
+            result.append({
+                "id": item.id,
+                "name": item.name,
+                "url": f"/files/stream/{item.id}/",
+            })
+    return JsonResponse({"images": result, "folder": folder.name})
 
 
 @require_GET

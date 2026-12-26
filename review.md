@@ -148,7 +148,9 @@ Representa un archivo o carpeta indexado.
 **Constantes y propiedades**:
 - `VIDEO_EXTENSIONS = {".mp4", ".avi", ".mkv", ".mov", ".wmv", ".flv", ".webm"}`
 - `AUDIO_EXTENSIONS = {".mp3", ".opus", ".ogg", ".oga", ".wav", ".flac", ".m4a", ".aac", ".wma", ".aiff", ".aif", ".mid", ".midi"}`
+- `IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".svg", ".avif"}`
 - `is_audio` (`@property`): `True` para archivos (no carpetas) con extensión en `AUDIO_EXTENSIONS`.
+- `is_image` (`@property`): `True` para archivos (no carpetas) con extensión en `IMAGE_EXTENSIONS`.
 
 **Lógica en `save()`**:
 - Si no es carpeta y tiene nombre:
@@ -169,6 +171,7 @@ Representa un archivo o carpeta indexado.
 | `stream/<int:id>/` | `stream_file` | `stream_file` | GET (video, soporte `Range`) |
 | `stream-audio/<int:id>/` | `stream_audio` | `stream_audio` | GET (audio, soporte `Range`) |
 | `folder-audio/<int:id>/` | `folder_audio` | `folder_audio` | GET (JSON de pistas de una carpeta) |
+| `folder-images/<int:id>/` | `folder_images` | `folder_images` | GET (JSON de imágenes de una carpeta) |
 | `folder-tree/` | `folder_tree` | `files.folder_tree` | GET (JSON de carpetas para mover/copiar) |
 | `download-folder/<int:id>/` | `download_folder` | `download_folder` | GET (ZIP) |
 | `upload/` | `upload_file` | `files.upload` | POST |
@@ -198,13 +201,15 @@ Representa un archivo o carpeta indexado.
   - lee `?file=<id>` para la carpeta actual,
   - construye breadcrumbs omitiendo las carpetas raíz configuradas en `INDEX_PATHS`,
   - en la raíz usa `_resolve_root_children()` para ocultar la carpeta raíz física (p. ej. `public`) y mostrar directamente sus hijos (`Documents`, `Movies`, `Downloads`, ...),
-  - expone `folders`, `files`, `current_folder`, `breadcrumbs`, `can_upload` (solo `True` dentro de una carpeta con `path` conocida).
+  - calcula `has_images` (descendente recursivo) para mostrar el botón de galería cuando la carpeta tiene fotos,
+  - expone `folders`, `files`, `current_folder`, `breadcrumbs`, `can_upload` (solo `True` dentro de una carpeta con `path` conocida), `has_images`.
 
 ### Streaming y descargas
 - `download(request, id)`: sirve el archivo como adjunto (`FileResponse`, `as_attachment=True`); `404` si no existe en disco.
 - `stream_file(request, id)`: streaming de video con soporte de `Range` (`206`, `Content-Range`, `Accept-Ranges`, `Content-Length`), `Content-Disposition: inline`, `mime_type` o `application/octet-stream`.
 - `stream_audio(request, id)`: streaming de audio (`@require_GET`) con soporte de `Range` (`206`, `Content-Range`, `Accept-Ranges`) para permitir seek en `.opus`, `.mp3`, etc.; valida `File.is_audio` y existencia en disco (`404`), rango inválido (`416`), y fuerza `audio/ogg` para `.opus`.
 - `folder_audio(request, id)`: recorre recursivamente los descendientes de una carpeta en BD y devuelve `{"tracks": [{"id", "name", "url": "/files/stream-audio/<id>/"}], "folder": "<nombre>"}` para cargar la lista de reproducción completa de una carpeta.
+- `folder_images(request, id)`: recorre recursivamente los descendientes de una carpeta y devuelve `{"images": [{"id", "name", "url": "/files/stream/<id>/"}], "folder": "<nombre>"}` para el visor de galería.
 - `download_folder(request, id)`: genera/usa caché ZIP en `MEDIA_ROOT/zips/<folder_id>.zip` (vigencia 1 hora) recorriendo la jerarquía en BD y preservando rutas relativas; mueve el ZIP temporal a la caché y lo sirve como descarga.
 
 ### Seguridad y helpers de gestión
@@ -215,7 +220,7 @@ Representa un archivo o carpeta indexado.
 - `_adjust_folder_sizes(folder, delta)`: propaga cambios de tamaño hacia arriba por la cadena de carpetas padre en upload, save, create y delete.
 
 ### Operaciones de archivos (UI)
-- `upload_file(request)` (`POST`): requiere `parent` (subida en Inicio deshabilitada), valida ruta, nombre y `_is_within_allowed`. Si hay conflicto (`409`) devuelve `{"conflict": True, ...}` y el cliente ofrece **sobreescribir**, **renombrar automáticamente** o **cancelar** (`action=overwrite|rename`). Captura `PermissionError` / `errno 30` (solo lectura) con mensajes claros. Crea o actualiza el registro `File` y ajusta tamaños de carpetas.
+- `upload_file(request)` (`POST`): requiere `parent` (subida en Inicio deshabilitada), valida ruta, nombre y `_is_within_allowed`. Soporta **múltiples archivos** (`files[]`) y **carpetas completas** (`webkitdirectory`, con `relative_paths` para preservar subcarpetas); crea las subcarpetas necesarias en disco/BD. Si hay conflictos (`409`) devuelve `{"conflict": True, ...}` y el cliente ofrece **sobreescribir**, **renombrar automáticamente** o **cancelar** (`action=overwrite|rename`). Captura `PermissionError` / `errno 30` (solo lectura) con mensajes claros. Crea o actualiza registros `File` y ajusta tamaños de carpetas.
 - `file_content(request, id)` (`GET`): devuelve `{"id","name","ext","content"}` para `.md`/`.txt` (máx. 5 MB).
 - `save_file_content(request, id)` (`POST`): escribe de forma atómica vía archivo `.tmp_save` + `os.replace`, valida permisos/ruta, actualiza tamaño/fecha y propaga deltas.
 - `create_text_file(request)` (`POST`): crea un `.md`/`.txt` vacío dentro de una carpeta (deshabilitado en Inicio), con control de conflictos y propagación de tamaño.
@@ -255,22 +260,22 @@ Comando: `python manage.py load_files`
 - Usa `static/css/login.css`.
 
 ## 7.2. Explorador (`files/templates/files/index.html` + `partial_list.html`)
-- Iconos de Material Icons servidos localmente desde `static/fonts/material-icons.woff2` (`@font-face` `'Material Icons Local'` y reglas base `.material-icons` en `files.css`), con fallback al CDN de Google Fonts; estilos responsivos en `static/css/files.css` (tablas adaptativas en móvil, botones tipo chip, modales y reproductor flotante). Las hojas se enlazan con `?v=2` para evitar caché obsoleta.
+- Iconos de Material Icons servidos localmente desde `static/fonts/material-icons.woff2` (`@font-face` `'Material Icons Local'` y reglas base `.material-icons` en `files.css`), con fallback al CDN de Google Fonts; estilos responsivos en `static/css/files.css` (tablas adaptativas en móvil, botones tipo chip, modales, galería y reproductor flotante). Las hojas se enlazan con `?v=3` para evitar caché obsoleta.
 - `index.html` contiene:
-  - Barra superior (`Inicio`, `Atrás/Volver`, botones `Nueva carpeta`, `Nuevo .md/.txt` y `Subir archivo` solo dentro de carpetas).
+  - Barra superior (`Inicio`, `Atrás/Volver`, botón **Galería** si la carpeta tiene imágenes, y botones `Nueva carpeta`, `Nuevo .md/.txt`, `Subir archivos` solo dentro de carpetas).
   - `<div id="filesContent">` que incluye `partial_list.html`.
-  - Modales persistentes: subida (con barra de progreso, porcentaje, velocidad y ETA vía XHR; confirmación de conflicto), creación de texto, creación de carpeta, mover/copiar (selector de destino + estrategia de conflicto), editor `.md`/`.txt` (abre primero en **vista previa** y permite pasar a **Editar** con el botón del encabezado; renderizador Markdown ligero en JS), renombrar, eliminar y reproductor de video (`<video>` sobre `/files/stream/<id>/`).
+  - Modales persistentes: subida (**varios archivos** o **una carpeta completa** con `webkitdirectory`, preservando subcarpetas; barra de progreso, porcentaje, velocidad y ETA vía XHR; confirmación de conflicto), creación de texto, creación de carpeta, mover/copiar (selector de destino + estrategia de conflicto), editor `.md`/`.txt` (abre primero en **vista previa** y permite pasar a **Editar** con el botón del encabezado; renderizador Markdown ligero en JS), renombrar, eliminar, reproductor de video (`<video>` sobre `/files/stream/<id>/`) y **visor de galería** de imágenes (`#galleryModal`, navegación prev/next, contador, miniaturas, flechas del teclado y cierre con Escape).
   - **Reproductor de música flotante** (`#musicPlayer`) en segundo plano.
 - `partial_list.html` contiene:
-  - `<div id="filesContext" data-has-current="..." data-parent-id="..." data-current-id="..." data-current-name="...">` usado para reconstruir el botón "Atrás" y para sincronizar dinámicamente la carpeta destino de los modales (`syncCurrentFolderInModals`, `currentFolderId`) tras navegación AJAX.
+  - `<div id="filesContext" data-has-current="..." data-parent-id="..." data-current-id="..." data-current-name="..." data-has-images="...">` usado para reconstruir la barra superior, el botón "Atrás" y para sincronizar la carpeta destino de los modales (`syncCurrentFolderInModals`, `currentFolderId`) tras navegación AJAX.
   - Breadcrumbs, indicador de carpeta actual, `#statusMessage` y tablas de carpetas y archivos.
   - Las acciones **Renombrar, Mover, Copiar y Borrar** están agrupadas en un menú de 3 puntos (`more_vert`) por fila, tanto en carpetas como en archivos.
-  - En carpetas: entrar al hacer clic en el nombre, **Escuchar** (carga todo el audio recursivo), descargar ZIP y menú de 3 puntos.
-  - En archivos: icono según tipo (`movie`, `audiotrack`, `article`, `insert_drive_file`); al hacer clic en el **nombre** se reproduce video, se reproduce música o se abre la vista previa de `.md`/`.txt` respectivamente. También hay chips de acción (**Reproducir/Escuchar/Añadir**, **Ver/Editar**, **Descargar**) y el menú de 3 puntos.
+  - En carpetas: entrar al hacer clic en el nombre, descargar ZIP y menú de 3 puntos.
+  - En archivos: icono según tipo (`movie`, `audiotrack`, `image`, `article`, `insert_drive_file`); al hacer clic en el **nombre** se reproduce video, se reproduce música, se abre la galería en esa imagen o se abre la vista previa de `.md`/`.txt` respectivamente. También hay chips de acción (**Añadir** a cola para audio, **Descargar**) y el menú de 3 puntos.
   - Las operaciones de gestión refrescan el listado por AJAX (`refreshFiles()`), sin recargar la página ni interrumpir la música.
 
 ### Navegación AJAX y reproductor flotante
-- `navigateToFiles(url)` obtiene `partial_list.html` con `X-Requested-With: XMLHttpRequest`, reemplaza `#filesContent`, actualiza la barra superior, sincroniza los formularios persistentes de subida/creación con la carpeta actual (`setTopbarForContext` → `syncCurrentFolderInModals`) y usa `history.pushState`/`popstate`. Intercepta `a.item-link`, `.breadcrumbs a` y `.btn-back-nav` para no recargar la página. Los formularios `#uploadForm`, `#createTextForm` y `#createFolderForm` están siempre en el DOM y envían `parent` desde `currentFolderId()`, de modo que funcionan tanto en carga inicial como tras navegar por AJAX.
+- `navigateToFiles(url)` obtiene `partial_list.html` con `X-Requested-With: XMLHttpRequest`, reemplaza `#filesContent`, actualiza la barra superior, sincroniza los formularios persistentes de subida/creación con la carpeta actual (`setTopbarForContext` → `syncCurrentFolderInModals`) y usa `history.pushState`/`popstate`. Intercepta `a.item-link`, `.breadcrumbs a` y `.btn-back-nav` para no recargar la página. Los formularios `#uploadForm`, `#createTextForm` y `#createFolderForm` están siempre en el DOM y envían `parent` desde `currentFolderId()`, de modo que funcionan tanto en carga inicial como tras navegar por AJAX. Cierra video y galería al navegar.
 - El reproductor flotante se mantiene visible y reproduciendo mientras se navega por carpetas:
   - `<audio id="musicAudio">` con controles anterior / play-pausa / siguiente, barra de progreso (seek), tiempo, botón de lista y cerrar.
   - Funciones: `playAudioNow`, `addAudioToQueue`, `playFolderAudio`, `musicLoadIndex`, `musicToggle`, `musicNext`, `musicPrev`, `renderPlaylist`, `togglePlaylistPanel`, `clearPlaylist`, `closeMusicPlayer`.
@@ -279,7 +284,7 @@ Comando: `python manage.py load_files`
   - CSS de `.music-player` y `.playlist-panel` en `files.css`, con adaptación a pantallas `<=720px`.
 
 ## 7.3. Estáticos disponibles
-- `python_casa/static/css/files.css` (explorador, modales y reproductor flotante)
+- `python_casa/static/css/files.css` (explorador, modales, galería y reproductor flotante)
 - `python_casa/static/fonts/material-icons.woff2` (fuente de iconos local)
 - `python_casa/static/css/login.css`
 - `python_casa/static/css/catalogos.css` (sin uso actual)
