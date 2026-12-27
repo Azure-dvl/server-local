@@ -172,6 +172,7 @@ Representa un archivo o carpeta indexado.
 | `stream-audio/<int:id>/` | `stream_audio` | `stream_audio` | GET (audio, soporte `Range`) |
 | `folder-audio/<int:id>/` | `folder_audio` | `folder_audio` | GET (JSON de pistas de una carpeta) |
 | `folder-images/<int:id>/` | `folder_images` | `folder_images` | GET (JSON de imágenes de una carpeta) |
+| `folder-videos/<int:id>/` | `folder_videos` | `folder_videos` | GET (JSON de videos de una carpeta) |
 | `folder-tree/` | `folder_tree` | `files.folder_tree` | GET (JSON de carpetas para mover/copiar) |
 | `download-folder/<int:id>/` | `download_folder` | `download_folder` | GET (ZIP) |
 | `upload/` | `upload_file` | `files.upload` | POST |
@@ -201,8 +202,8 @@ Representa un archivo o carpeta indexado.
   - lee `?file=<id>` para la carpeta actual,
   - construye breadcrumbs omitiendo las carpetas raíz configuradas en `INDEX_PATHS`,
   - en la raíz usa `_resolve_root_children()` para ocultar la carpeta raíz física (p. ej. `public`) y mostrar directamente sus hijos (`Documents`, `Movies`, `Downloads`, ...),
-  - calcula `has_images` (descendente recursivo) para mostrar el botón de galería cuando la carpeta tiene fotos,
-  - expone `folders`, `files`, `current_folder`, `breadcrumbs`, `can_upload` (solo `True` dentro de una carpeta con `path` conocida), `has_images`.
+  - calcula `has_images` (descendente recursivo) y `has_videos` (descendente recursivo) para mostrar los botones de galería de fotos y videos,
+  - expone `folders`, `files`, `current_folder`, `breadcrumbs`, `can_upload` (solo `True` dentro de una carpeta con `path` conocida), `has_images`, `has_videos`.
 
 ### Streaming y descargas
 - `download(request, id)`: sirve el archivo como adjunto (`FileResponse`, `as_attachment=True`); `404` si no existe en disco.
@@ -210,6 +211,7 @@ Representa un archivo o carpeta indexado.
 - `stream_audio(request, id)`: streaming de audio (`@require_GET`) con soporte de `Range` (`206`, `Content-Range`, `Accept-Ranges`) para permitir seek en `.opus`, `.mp3`, etc.; valida `File.is_audio` y existencia en disco (`404`), rango inválido (`416`), y fuerza `audio/ogg` para `.opus`.
 - `folder_audio(request, id)`: recorre recursivamente los descendientes de una carpeta en BD y devuelve `{"tracks": [{"id", "name", "url": "/files/stream-audio/<id>/"}], "folder": "<nombre>"}` para cargar la lista de reproducción completa de una carpeta.
 - `folder_images(request, id)`: recorre recursivamente los descendientes de una carpeta y devuelve `{"images": [{"id", "name", "url": "/files/stream/<id>/"}], "folder": "<nombre>"}` para el visor de galería.
+- `folder_videos(request, id)`: recorre recursivamente los descendientes de una carpeta y devuelve `{"videos": [{"id", "name", "url": "/files/stream/<id>/"}], "folder": "<nombre>"}` para el visor de galería de videos.
 - `download_folder(request, id)`: genera/usa caché ZIP en `MEDIA_ROOT/zips/<folder_id>.zip` (vigencia 1 hora) recorriendo la jerarquía en BD y preservando rutas relativas; mueve el ZIP temporal a la caché y lo sirve como descarga.
 
 ### Seguridad y helpers de gestión
@@ -260,22 +262,22 @@ Comando: `python manage.py load_files`
 - Usa `static/css/login.css`.
 
 ## 7.2. Explorador (`files/templates/files/index.html` + `partial_list.html`)
-- Iconos de Material Icons servidos localmente desde `static/fonts/material-icons.woff2` (`@font-face` `'Material Icons Local'` y reglas base `.material-icons` en `files.css`), con fallback al CDN de Google Fonts; estilos responsivos en `static/css/files.css` (tablas adaptativas en móvil, botones tipo chip, modales, galería y reproductor flotante). Las hojas se enlazan con `?v=3` para evitar caché obsoleta.
+- Iconos de Material Icons servidos localmente desde `static/fonts/material-icons.woff2` (`@font-face` `'Material Icons Local'` y reglas base `.material-icons` en `files.css`), con fallback al CDN de Google Fonts; estilos responsivos en `static/css/files.css` (tablas adaptativas en móvil, botones tipo chip, modales, galerías y reproductor flotante). Las hojas se enlazan con `?v=4` para evitar caché obsoleta.
 - `index.html` contiene:
-  - Barra superior (`Inicio`, `Atrás/Volver`, botón **Galería** si la carpeta tiene imágenes, y botones `Nueva carpeta`, `Nuevo .md/.txt`, `Subir archivos` solo dentro de carpetas).
+  - Barra superior (`Inicio`, `Atrás/Volver`, botón **Videos** con icono `movie` si la carpeta tiene videos, botón **Galería** si la carpeta tiene imágenes, y botones `Nueva carpeta`, `Nuevo .md/.txt`, `Subir archivos` solo dentro de carpetas).
   - `<div id="filesContent">` que incluye `partial_list.html`.
-  - Modales persistentes: subida (**varios archivos** o **una carpeta completa** con `webkitdirectory`, preservando subcarpetas; barra de progreso, porcentaje, velocidad y ETA vía XHR; confirmación de conflicto), creación de texto, creación de carpeta, mover/copiar (selector de destino + estrategia de conflicto), editor `.md`/`.txt` (abre primero en **vista previa** y permite pasar a **Editar** con el botón del encabezado; renderizador Markdown ligero en JS), renombrar, eliminar, reproductor de video (`<video>` sobre `/files/stream/<id>/`) y **visor de galería** de imágenes (`#galleryModal`, navegación prev/next, contador, miniaturas, flechas del teclado y cierre con Escape).
+  - Modales persistentes: subida (**varios archivos** o **una carpeta completa** con `webkitdirectory`, preservando subcarpetas; barra de progreso, porcentaje, velocidad y ETA vía XHR; confirmación de conflicto), creación de texto, creación de carpeta, mover/copiar (selector de destino + estrategia de conflicto), editor `.md`/`.txt` (abre primero en **vista previa** y permite pasar a **Editar** con el botón del encabezado; renderizador Markdown ligero en JS), renombrar, eliminar, reproductor de video (`<video>` sobre `/files/stream/<id>/`), **visor de galería** de imágenes (`#galleryModal`) y **visor de galería de videos** (`#videoGalleryModal`, con reproductor `<video>`, anterior/siguiente, contador, lista de miniaturas con icono `movie`, flechas del teclado y cierre con Escape).
   - **Reproductor de música flotante** (`#musicPlayer`) en segundo plano.
 - `partial_list.html` contiene:
-  - `<div id="filesContext" data-has-current="..." data-parent-id="..." data-current-id="..." data-current-name="..." data-has-images="...">` usado para reconstruir la barra superior, el botón "Atrás" y para sincronizar la carpeta destino de los modales (`syncCurrentFolderInModals`, `currentFolderId`) tras navegación AJAX.
+  - `<div id="filesContext" data-has-current="..." data-parent-id="..." data-current-id="..." data-current-name="..." data-has-images="..." data-has-videos="...">` usado para reconstruir la barra superior, el botón "Atrás" y para sincronizar la carpeta destino de los modales (`syncCurrentFolderInModals`, `currentFolderId`) tras navegación AJAX.
   - Breadcrumbs, indicador de carpeta actual, `#statusMessage` y tablas de carpetas y archivos.
   - Las acciones **Renombrar, Mover, Copiar y Borrar** están agrupadas en un menú de 3 puntos (`more_vert`) por fila, tanto en carpetas como en archivos.
   - En carpetas: entrar al hacer clic en el nombre, descargar ZIP y menú de 3 puntos.
-  - En archivos: icono según tipo (`movie`, `audiotrack`, `image`, `article`, `insert_drive_file`); al hacer clic en el **nombre** se reproduce video, se reproduce música, se abre la galería en esa imagen o se abre la vista previa de `.md`/`.txt` respectivamente. También hay chips de acción (**Añadir** a cola para audio, **Descargar**) y el menú de 3 puntos.
+  - En archivos: icono según tipo (`movie`, `audiotrack`, `image`, `article`, `insert_drive_file`); al hacer clic en el **nombre** se abre la galería de videos en ese video, la galería de imágenes en esa imagen, se reproduce música o se abre la vista previa de `.md`/`.txt` respectivamente. También hay chips de acción (**Añadir** a cola para audio, **Descargar**) y el menú de 3 puntos.
   - Las operaciones de gestión refrescan el listado por AJAX (`refreshFiles()`), sin recargar la página ni interrumpir la música.
 
 ### Navegación AJAX y reproductor flotante
-- `navigateToFiles(url)` obtiene `partial_list.html` con `X-Requested-With: XMLHttpRequest`, reemplaza `#filesContent`, actualiza la barra superior, sincroniza los formularios persistentes de subida/creación con la carpeta actual (`setTopbarForContext` → `syncCurrentFolderInModals`) y usa `history.pushState`/`popstate`. Intercepta `a.item-link`, `.breadcrumbs a` y `.btn-back-nav` para no recargar la página. Los formularios `#uploadForm`, `#createTextForm` y `#createFolderForm` están siempre en el DOM y envían `parent` desde `currentFolderId()`, de modo que funcionan tanto en carga inicial como tras navegar por AJAX. Cierra video y galería al navegar.
+- `navigateToFiles(url)` obtiene `partial_list.html` con `X-Requested-With: XMLHttpRequest`, reemplaza `#filesContent`, actualiza la barra superior, sincroniza los formularios persistentes de subida/creación con la carpeta actual (`setTopbarForContext` → `syncCurrentFolderInModals`) y usa `history.pushState`/`popstate`. Intercepta `a.item-link`, `.breadcrumbs a` y `.btn-back-nav` para no recargar la página. Los formularios `#uploadForm`, `#createTextForm` y `#createFolderForm` están siempre en el DOM y envían `parent` desde `currentFolderId()`, de modo que funcionan tanto en carga inicial como tras navegar por AJAX. Cierra video y galerías al navegar.
 - El reproductor flotante se mantiene visible y reproduciendo mientras se navega por carpetas:
   - `<audio id="musicAudio">` con controles anterior / play-pausa / siguiente, barra de progreso (seek), tiempo, botón de lista y cerrar.
   - Funciones: `playAudioNow`, `addAudioToQueue`, `playFolderAudio`, `musicLoadIndex`, `musicToggle`, `musicNext`, `musicPrev`, `renderPlaylist`, `togglePlaylistPanel`, `clearPlaylist`, `closeMusicPlayer`.
@@ -340,8 +342,9 @@ docker compose exec web python manage.py load_files
 **HomeServer** ofrece un servidor doméstico simple con:
 - indexación jerárquica de archivos vía comando `load_files` + API local,
 - exploración web responsiva con navegación AJAX,
-- gestión de archivos (subida con control de conflictos, creación de carpetas y de `.md`/`.txt`, vista previa y edición, mover, copiar, renombrado y borrado) con validación de rutas permitidas,
+- gestión de archivos (subida múltiple y de carpetas con control de conflictos, creación de carpetas y de `.md`/`.txt`, vista previa y edición, mover, copiar, renombrado y borrado) con validación de rutas permitidas,
 - descarga de archivos y carpetas en ZIP con caché,
+- visores de galería para imágenes y videos,
 - streaming de video y audio con soporte de `Range`,
 - reproductor de música flotante en segundo plano con lista de reproducción y pausa automática al abrir un video,
 - configuración por `.env` y ejecución con Docker (montaje del host con escritura).

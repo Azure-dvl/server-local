@@ -9,6 +9,7 @@ urlpatterns = [
     path("stream-audio/<int:id>/", views.stream_audio, name="stream_audio"),
     path("folder-audio/<int:id>/", views.folder_audio, name="folder_audio"),
     path("folder-images/<int:id>/", views.folder_images, name="folder_images"),
+    path("folder-videos/<int:id>/", views.folder_videos, name="folder_videos"),
     path("folder-tree/", views.folder_tree, name="files.folder_tree"),
     path("download-folder/<int:id>/", views.download_folder, name="download_folder"),
     path("upload/", views.upload_file, name="files.upload"),

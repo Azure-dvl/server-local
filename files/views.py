@@ -81,6 +81,7 @@ class FileListView(TemplateView):
             folders, files = _resolve_root_children()
 
         has_images = False
+        has_videos = False
         if current_folder:
             folder_ids = _folder_descendant_ids(current_folder.id)
             image_filter = Q()
@@ -89,6 +90,9 @@ class FileListView(TemplateView):
             has_images = File.objects.filter(
                 parent_id__in=folder_ids, is_folder=False
             ).filter(image_filter).exists()
+            has_videos = File.objects.filter(
+                parent_id__in=folder_ids, is_folder=False, is_video=True
+            ).exists()
 
         return {
             "folders": folders,
@@ -97,6 +101,7 @@ class FileListView(TemplateView):
             "breadcrumbs": breadcrumbs,
             "can_upload": bool(current_folder and current_folder.path),
             "has_images": has_images,
+            "has_videos": has_videos,
         }
 
     def get_breadcrumbs(self, folder):
@@ -913,6 +918,24 @@ def folder_images(request, id):
                 "url": f"/files/stream/{item.id}/",
             })
     return JsonResponse({"images": result, "folder": folder.name})
+
+
+@require_GET
+def folder_videos(request, id):
+    """Return video files under a folder recursively for the gallery viewer."""
+    folder = get_object_or_404(File, pk=id, is_folder=True)
+    folder_ids = _folder_descendant_ids(folder.id)
+    items = File.objects.filter(parent_id__in=folder_ids, is_folder=False, is_video=True).order_by("path")
+
+    result = []
+    for item in items:
+        if item.path and os.path.exists(item.path):
+            result.append({
+                "id": item.id,
+                "name": item.name,
+                "url": f"/files/stream/{item.id}/",
+            })
+    return JsonResponse({"videos": result, "folder": folder.name})
 
 
 @require_GET

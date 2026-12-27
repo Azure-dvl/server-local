@@ -5,6 +5,7 @@
   data-current-id="{{ current_folder.id|default:'' }}"
   data-current-name="{{ current_folder.name|default:'' }}"
   data-has-images="{{ has_images|yesno:'1,0' }}"
+  data-has-videos="{{ has_videos|yesno:'1,0' }}"
 ></div>
 <!-- Breadcrumbs (ruta de navegación) -->
 <div class="breadcrumbs">
@@ -188,8 +189,8 @@
               <a
                 class="item-link media-name"
                 href="#"
-                onclick="event.preventDefault(); openVideoModal('{% url 'stream_file' id=file.id %}', '{{ file.name|escapejs }}')"
-                title="Reproducir video"
+                onclick="event.preventDefault(); openCurrentVideoGalleryAt({{ file.id }})"
+                title="Ver en galería de videos"
                 >{{ file.name }}</a
               >
               {% elif file.is_audio %}

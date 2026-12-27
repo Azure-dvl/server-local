@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sistema de Archivos - HomeServer</title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
-    <link rel="stylesheet" href="{% static 'css/files.css' %}?v=3">
+    <link rel="stylesheet" href="{% static 'css/files.css' %}?v=4">
 </head>
 <body>
 <div class="page-shell">
@@ -29,6 +29,12 @@
             {% endif %}
         </div>
         <div class="topbar-right">
+            {% if has_videos %}
+            <button type="button" class="btn-secondary" id="btnOpenVideoGallery">
+                <span class="material-icons" aria-hidden="true">movie</span>
+                <span>Videos</span>
+            </button>
+            {% endif %}
             {% if has_images %}
             <button type="button" class="btn-secondary" id="btnOpenGallery">
                 <span class="material-icons" aria-hidden="true">photo_library</span>
@@ -133,6 +139,36 @@
                 <span id="galleryCounter" class="gallery-counter"></span>
             </div>
             <div id="galleryStrip" class="gallery-strip"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal galería de videos -->
+<div id="videoGalleryModal" class="modal-overlay" aria-hidden="true">
+    <div class="modal-card modal-gallery">
+        <div class="modal-header">
+            <h3 id="videoGalleryModalTitle"><span class="material-icons" aria-hidden="true">movie</span> Videos</h3>
+            <button type="button" class="icon-btn close-modal-btn" onclick="closeVideoGalleryModal()" aria-label="Cerrar">
+                <span class="material-icons">close</span>
+            </button>
+        </div>
+        <div class="modal-body gallery-modal-body">
+            <div class="gallery-main gallery-main-video">
+                <button type="button" class="gallery-nav prev" onclick="videoGalleryPrev()" aria-label="Anterior">
+                    <span class="material-icons" aria-hidden="true">chevron_left</span>
+                </button>
+                <video id="videoGalleryPlayer" class="gallery-video" controls playsinline>
+                    Tu navegador no soporta el elemento de video.
+                </video>
+                <button type="button" class="gallery-nav next" onclick="videoGalleryNext()" aria-label="Siguiente">
+                    <span class="material-icons" aria-hidden="true">chevron_right</span>
+                </button>
+            </div>
+            <div class="gallery-meta">
+                <span id="videoGalleryName" class="gallery-name"></span>
+                <span id="videoGalleryCounter" class="gallery-counter"></span>
+            </div>
+            <div id="videoGalleryStrip" class="gallery-strip"></div>
         </div>
     </div>
 </div>
@@ -1113,12 +1149,13 @@
 
     // ---------- Modal close handlers ----------
     window.addEventListener('click', function(event) {
-        const overlays = ['videoModal', 'galleryModal', 'uploadModal', 'conflictModal', 'renameModal', 'editorModal', 'createTextModal', 'createFolderModal', 'transferModal'];
+        const overlays = ['videoModal', 'galleryModal', 'videoGalleryModal', 'uploadModal', 'conflictModal', 'renameModal', 'editorModal', 'createTextModal', 'createFolderModal', 'transferModal'];
         overlays.forEach(id => {
             const modal = document.getElementById(id);
             if (event.target === modal) {
                 if (id === 'videoModal') closeVideoModal();
                 else if (id === 'galleryModal') closeGalleryModal();
+                else if (id === 'videoGalleryModal') closeVideoGalleryModal();
                 else if (id === 'conflictModal') closeConflictModal();
                 else closeModal(id);
             }
@@ -1127,11 +1164,15 @@
 
     document.addEventListener('keydown', function(event) {
         const galleryOpen = document.getElementById('galleryModal').style.display === 'flex';
+        const videoGalleryOpen = document.getElementById('videoGalleryModal').style.display === 'flex';
         if (galleryOpen && event.key === 'ArrowLeft') { event.preventDefault(); galleryPrev(); return; }
         if (galleryOpen && event.key === 'ArrowRight') { event.preventDefault(); galleryNext(); return; }
+        if (videoGalleryOpen && event.key === 'ArrowLeft') { event.preventDefault(); videoGalleryPrev(); return; }
+        if (videoGalleryOpen && event.key === 'ArrowRight') { event.preventDefault(); videoGalleryNext(); return; }
         if (event.key === 'Escape') {
             closeVideoModal();
             closeGalleryModal();
+            closeVideoGalleryModal();
             closeUploadModal();
             closeConflictModal();
             closeRenameModal();
@@ -1165,19 +1206,25 @@
     // ---------- AJAX folder navigation (keeps the floating player alive) ----------
     let currentFilesUrl = window.location.pathname + window.location.search;
 
-    function setTopbarForContext(canUpload, hasImages) {
+    function setTopbarForContext(canUpload, hasImages, hasVideos) {
         syncCurrentFolderInModals();
         const ctx = document.getElementById('filesContext');
         const showGallery = typeof hasImages === 'boolean' ? hasImages : Boolean(ctx && ctx.dataset.hasImages === '1');
+        const showVideoGallery = typeof hasVideos === 'boolean' ? hasVideos : Boolean(ctx && ctx.dataset.hasVideos === '1');
         const right = document.querySelector('.topbar-right');
         if (right) {
+            const videoGalleryHtml = showVideoGallery ? `
+                <button type="button" class="btn-secondary" id="btnOpenVideoGallery">
+                    <span class="material-icons" aria-hidden="true">movie</span>
+                    <span>Videos</span>
+                </button>` : '';
             const galleryHtml = showGallery ? `
                 <button type="button" class="btn-secondary" id="btnOpenGallery">
                     <span class="material-icons" aria-hidden="true">photo_library</span>
                     <span>Galería</span>
                 </button>` : '';
             if (canUpload) {
-                right.innerHTML = `${galleryHtml}
+                right.innerHTML = `${videoGalleryHtml}${galleryHtml}
                 <button type="button" class="btn-secondary" id="btnOpenCreateFolder">
                     <span class="material-icons" aria-hidden="true">create_new_folder</span>
                     <span>Nueva carpeta</span>
@@ -1191,7 +1238,7 @@
                     <span>Subir archivos</span>
                 </button>`;
             } else {
-                right.innerHTML = galleryHtml;
+                right.innerHTML = `${videoGalleryHtml}${galleryHtml}`;
             }
             wireTopbarButtons();
         }
@@ -1231,11 +1278,13 @@
             const ctx = container.querySelector('#filesContext');
             const hasRoot = container.querySelector('.current-folder.muted') !== null;
             const hasImages = Boolean(ctx && ctx.dataset.hasImages === '1');
-            setTopbarForContext(!hasRoot, hasImages);
+            const hasVideos = Boolean(ctx && ctx.dataset.hasVideos === '1');
+            setTopbarForContext(!hasRoot, hasImages, hasVideos);
             currentFilesUrl = url;
             if (pushHistory) window.history.pushState({}, '', url);
             closeVideoModal();
             closeGalleryModal();
+            closeVideoGalleryModal();
         } catch (err) {
             showStatus(err.message || 'Error al navegar', 'error');
         }
@@ -1262,8 +1311,12 @@
         const createTextBtn = document.getElementById('btnOpenCreateText');
         const createFolderBtn = document.getElementById('btnOpenCreateFolder');
         const galleryBtn = document.getElementById('btnOpenGallery');
+        const videoGalleryBtn = document.getElementById('btnOpenVideoGallery');
         if (galleryBtn) {
             galleryBtn.addEventListener('click', openGalleryModal);
+        }
+        if (videoGalleryBtn) {
+            videoGalleryBtn.addEventListener('click', openVideoGalleryModal);
         }
         if (createFolderBtn) {
             createFolderBtn.addEventListener('click', openCreateFolderModal);
@@ -1375,6 +1428,103 @@
         const img = document.getElementById('galleryImage');
         if (img) img.src = '';
         closeModal('galleryModal');
+    }
+
+    // ---------- Video gallery ----------
+    let galleryVideos = [];
+    let videoGalleryIndex = 0;
+
+    async function fetchGalleryVideos() {
+        const folderId = currentFolderId();
+        if (!folderId) return { videos: [], folder: 'Videos' };
+        const resp = await fetch(`/files/folder-videos/${folderId}/`);
+        if (!resp.ok) throw new Error('No se pudo cargar la galería de videos');
+        return await resp.json();
+    }
+
+    async function openVideoGalleryModal() {
+        try {
+            const data = await fetchGalleryVideos();
+            galleryVideos = data.videos || [];
+            videoGalleryIndex = 0;
+            if (!galleryVideos.length) {
+                showStatus('No hay videos en esta carpeta.', 'info');
+                return;
+            }
+            const title = document.getElementById('videoGalleryModalTitle');
+            title.innerHTML = '<span class="material-icons" aria-hidden="true">movie</span> ' + (data.folder || 'Videos');
+            renderVideoGallery();
+            openModal('videoGalleryModal');
+        } catch (err) {
+            showStatus(err.message || 'Error al abrir galería de videos', 'error');
+        }
+    }
+
+    async function openCurrentVideoGalleryAt(fileId) {
+        try {
+            const data = await fetchGalleryVideos();
+            galleryVideos = data.videos || [];
+            const idx = galleryVideos.findIndex(v => v.id === fileId);
+            videoGalleryIndex = idx >= 0 ? idx : 0;
+            if (!galleryVideos.length) {
+                showStatus('No hay videos en esta carpeta.', 'info');
+                return;
+            }
+            const title = document.getElementById('videoGalleryModalTitle');
+            title.innerHTML = '<span class="material-icons" aria-hidden="true">movie</span> ' + (data.folder || 'Videos');
+            renderVideoGallery();
+            openModal('videoGalleryModal');
+        } catch (err) {
+            showStatus(err.message || 'Error al abrir galería de videos', 'error');
+        }
+    }
+
+    function renderVideoGallery(autoplay = false) {
+        const player = document.getElementById('videoGalleryPlayer');
+        const name = document.getElementById('videoGalleryName');
+        const counter = document.getElementById('videoGalleryCounter');
+        const strip = document.getElementById('videoGalleryStrip');
+        const current = galleryVideos[videoGalleryIndex];
+        if (!current) return;
+        player.pause();
+        player.src = current.url;
+        player.load();
+        if (autoplay) player.play().catch(() => {});
+        name.textContent = current.name || '';
+        counter.textContent = `${videoGalleryIndex + 1} / ${galleryVideos.length}`;
+        strip.innerHTML = galleryVideos.map((item, idx) => `
+            <button type="button" class="gallery-thumb video-thumb ${idx === videoGalleryIndex ? 'active' : ''}" onclick="videoGalleryGoTo(${idx})" title="${escapeHtml(item.name)}">
+                <span class="material-icons" aria-hidden="true">movie</span>
+                <span class="video-thumb-name">${escapeHtml(item.name)}</span>
+            </button>
+        `).join('');
+        const active = strip.querySelector('.gallery-thumb.active');
+        if (active) active.scrollIntoView({ block: 'nearest', inline: 'center' });
+    }
+
+    function videoGalleryGoTo(idx) {
+        if (!galleryVideos.length) return;
+        videoGalleryIndex = Math.max(0, Math.min(idx, galleryVideos.length - 1));
+        renderVideoGallery(true);
+    }
+    function videoGalleryPrev() {
+        if (!galleryVideos.length) return;
+        videoGalleryIndex = (videoGalleryIndex - 1 + galleryVideos.length) % galleryVideos.length;
+        renderVideoGallery(true);
+    }
+    function videoGalleryNext() {
+        if (!galleryVideos.length) return;
+        videoGalleryIndex = (videoGalleryIndex + 1) % galleryVideos.length;
+        renderVideoGallery(true);
+    }
+    function closeVideoGalleryModal() {
+        const player = document.getElementById('videoGalleryPlayer');
+        if (player) {
+            player.pause();
+            player.removeAttribute('src');
+            player.load();
+        }
+        closeModal('videoGalleryModal');
     }
 
     // ---------- Floating music player & playlist ----------
@@ -1575,12 +1725,24 @@
         }
     });
 
-    // Auto-pause music when a video starts
+    // Auto-pause music when a video starts (single player or video gallery)
     const originalOpenVideoModal = window.openVideoModal;
     window.openVideoModal = function(videoUrl, videoName) {
         musicWasPlayingBeforeVideo = !musicAudio.paused;
         if (musicWasPlayingBeforeVideo) musicAudio.pause();
         originalOpenVideoModal(videoUrl, videoName);
+    };
+    const originalOpenVideoGalleryModal = window.openVideoGalleryModal;
+    window.openVideoGalleryModal = function() {
+        musicWasPlayingBeforeVideo = !musicAudio.paused;
+        if (musicWasPlayingBeforeVideo) musicAudio.pause();
+        return originalOpenVideoGalleryModal();
+    };
+    const originalOpenCurrentVideoGalleryAt = window.openCurrentVideoGalleryAt;
+    window.openCurrentVideoGalleryAt = function(fileId) {
+        musicWasPlayingBeforeVideo = !musicAudio.paused;
+        if (musicWasPlayingBeforeVideo) musicAudio.pause();
+        return originalOpenCurrentVideoGalleryAt(fileId);
     };
     const originalCloseVideoModal = window.closeVideoModal;
     window.closeVideoModal = function() {
