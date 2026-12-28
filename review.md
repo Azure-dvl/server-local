@@ -306,6 +306,7 @@ Comando: `python manage.py load_files`
 ## 7.3. Estáticos disponibles
 - `python_casa/static/css/files.css` (explorador, modales, galería y reproductor flotante)
 - `python_casa/static/css/tokens.css` y `python_casa/static/css/channel.css` (canal de streaming, tema oscuro, drawer del editor)
+- `python_casa/static/css/upload.css` (vista Nube, cola de transferencias y overlay de arrastre; compartido por ambos modos)
 - `python_casa/static/js/api.js`, `python_casa/static/js/player.js`, `python_casa/static/js/galleries.js`, `python_casa/static/js/editor.js`, `python_casa/static/js/upload.js` y `python_casa/static/js/channel.js` (canal, reproductor, galerías, editor y subida por chunks compartidos)
 - `python_casa/static/fonts/material-icons.woff2` (fuente de iconos local)
 - `python_casa/static/css/login.css`

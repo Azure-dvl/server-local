@@ -1,0 +1,94 @@
+/* Estilos compartidos de subida masiva por chunks (canal y explorador clásico) */
+/* ---------- Nube / subida masiva por chunks ---------- */
+.channel-cloud { display: none; padding: 4px 0 28px; }
+.channel-cloud.visible { display: block; }
+.cloud-head {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 20px;
+    margin-bottom: 20px; flex-wrap: wrap;
+}
+.cloud-head h1 { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; font-size: 1.5rem; }
+.cloud-head h1 .material-icons { color: var(--cloud, #a855f7); font-size: 30px; }
+.cloud-head p { margin: 0; color: var(--muted, #94a3b8); font-size: 13px; max-width: 680px; }
+.cloud-target { display: flex; flex-direction: column; gap: 6px; min-width: 230px; }
+.cloud-target label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted, #94a3b8); }
+.cloud-select {
+    background: var(--surface-2, #1a2433); color: var(--text, #e8eef7); border: 1px solid var(--border, #243044);
+    border-radius: 9px; padding: 10px 12px; font: inherit; font-size: 13px;
+}
+.cloud-dropzone {
+    border: 2px dashed var(--cloud, #a855f7); border-radius: 18px;
+    background: linear-gradient(145deg, rgba(168,85,247,0.12), rgba(59,130,246,0.06));
+    text-align: center; padding: 42px 24px; display: flex; flex-direction: column;
+    align-items: center; gap: 10px; transition: background 0.2s, transform 0.2s, border-color 0.2s;
+}
+.cloud-dropzone.drag-over, .cloud-dropzone:hover {
+    background: linear-gradient(145deg, rgba(168,85,247,0.22), rgba(59,130,246,0.12));
+    border-color: var(--accent, #3b82f6); transform: translateY(-2px);
+}
+.cloud-drop-icon { font-size: 50px; color: var(--cloud, #a855f7); }
+.cloud-dropzone strong { font-size: 1.05rem; }
+.cloud-dropzone small { color: var(--muted, #94a3b8); font-size: 12px; }
+.cloud-pickers { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 10px; }
+.cloud-queue-panel {
+    margin-top: 20px; background: var(--surface, #121a26); border: 1px solid var(--border, #243044);
+    border-radius: 14px; padding: 16px;
+}
+.cloud-queue-header {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    font-size: 12px; color: var(--muted, #94a3b8); flex-wrap: wrap;
+}
+.cloud-queue-header strong { color: var(--text, #e8eef7); display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.cloud-global-bar { height: 6px; border-radius: 99px; background: var(--surface-3, #243044); overflow: hidden; margin: 12px 0; }
+.cloud-global-bar span {
+    display: block; height: 100%; width: 0;
+    background: linear-gradient(90deg, var(--cloud, #a855f7), var(--accent, #3b82f6)); transition: width 0.2s;
+}
+.cloud-queue-items { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow-y: auto; }
+.upload-queue-row {
+    display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
+    border-radius: 10px; background: var(--surface-2, #1a2433); border: 1px solid var(--border, #243044);
+}
+.upload-queue-main { display: flex; align-items: center; gap: 10px; }
+.upload-queue-main .material-icons { color: var(--cloud, #a855f7); }
+.upload-queue-info { flex: 1; min-width: 0; }
+.upload-queue-info strong { display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upload-queue-info small { color: var(--muted, #94a3b8); font-size: 11px; }
+.upload-queue-bar { height: 4px; background: var(--surface-3, #243044); border-radius: 99px; overflow: hidden; }
+.upload-queue-bar span { display: block; height: 100%; width: 0; background: var(--accent, #3b82f6); }
+.status-done .upload-queue-main .material-icons { color: var(--success, #22c55e); }
+.status-done .upload-queue-bar span { background: var(--success, #22c55e); }
+.status-conflict { border-color: var(--doc, #f59e0b); }
+.status-conflict .upload-queue-main .material-icons { color: var(--doc, #f59e0b); }
+.status-error { border-color: var(--danger, #ef4444); }
+.status-error .upload-queue-main .material-icons { color: var(--danger, #ef4444); }
+.upload-conflict-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.uq-btn {
+    background: var(--surface-3, #243044); color: var(--text, #e8eef7); border: 1px solid var(--border, #243044);
+    border-radius: 7px; padding: 5px 10px; font: inherit; font-size: 12px; cursor: pointer;
+}
+.uq-btn:hover { border-color: var(--accent, #3b82f6); color: var(--accent, #3b82f6); }
+.upload-queue-empty { color: var(--muted, #94a3b8); font-size: 13px; padding: 8px 0; }
+.cloud-drop-overlay {
+    display: none; position: fixed; inset: 0; z-index: 2000;
+    background: rgba(11, 15, 23, 0.85); align-items: center; justify-content: center;
+}
+.cloud-drop-overlay.visible { display: flex; }
+.cloud-drop-overlay-card {
+    border: 2px dashed var(--cloud, #a855f7); border-radius: 18px; padding: 40px 60px;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    color: var(--text, #e8eef7); background: var(--surface, #121a26);
+}
+.cloud-drop-overlay-card .material-icons { font-size: 56px; color: var(--cloud, #a855f7); }
+.upload-queue-floating {
+    display: none; position: fixed; right: 18px; bottom: 92px; z-index: 900;
+    width: min(400px, calc(100vw - 24px)); max-height: 60vh; overflow: auto;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+}
+.upload-queue-floating.visible { display: block; }
+
+@media (max-width: 720px) {
+    .cloud-head { flex-direction: column; }
+    .cloud-dropzone { padding: 28px 14px; }
+    .cloud-dropzone small { font-size: 11px; }
+    .upload-queue-floating { bottom: 74px; right: 12px; }
+}
