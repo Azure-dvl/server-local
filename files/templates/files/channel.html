@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>HomeServer · Canal</title>
     <link rel="stylesheet" href="{% static 'css/tokens.css' %}?v=1">
-    <link rel="stylesheet" href="{% static 'css/channel.css' %}?v=2">
+    <link rel="stylesheet" href="{% static 'css/channel.css' %}?v=3">
 </head>
 <body>
 <div class="channel-shell">
@@ -141,12 +141,12 @@
     <div class="channel-modal-card channel-video-card">
         <div class="channel-modal-header">
             <strong id="channelVideoModalTitle"><span class="material-icons" aria-hidden="true">movie</span> Video</strong>
-            <button type="button" class="cp-btn" onclick="ChannelUI.closeVideo()" aria-label="Cerrar"><span class="material-icons">close</span></button>
+            <button type="button" class="cp-btn" onclick="HomeGalleries.closeVideos()" aria-label="Cerrar"><span class="material-icons">close</span></button>
         </div>
         <div class="channel-video-stage">
-            <button type="button" class="channel-stage-nav prev" onclick="ChannelUI.prevVideo()" aria-label="Anterior"><span class="material-icons">chevron_left</span></button>
+            <button type="button" class="channel-stage-nav prev" onclick="HomeGalleries.videoPrev()" aria-label="Anterior"><span class="material-icons">chevron_left</span></button>
             <video id="channelVideoPlayer" controls playsinline></video>
-            <button type="button" class="channel-stage-nav next" onclick="ChannelUI.nextVideo()" aria-label="Siguiente"><span class="material-icons">chevron_right</span></button>
+            <button type="button" class="channel-stage-nav next" onclick="HomeGalleries.videoNext()" aria-label="Siguiente"><span class="material-icons">chevron_right</span></button>
         </div>
         <div class="channel-stage-meta">
             <span id="channelVideoName"></span>
@@ -161,12 +161,15 @@
     <div class="channel-modal-card channel-photo-card">
         <div class="channel-modal-header">
             <strong id="channelPhotoModalTitle"><span class="material-icons" aria-hidden="true">photo_library</span> Fotos</strong>
-            <button type="button" class="cp-btn" onclick="ChannelUI.closePhoto()" aria-label="Cerrar"><span class="material-icons">close</span></button>
+            <div class="channel-modal-actions">
+                <button type="button" class="cp-btn" id="channelSlideshowBtn" title="Presentación automática"><span class="material-icons" aria-hidden="true">slideshow</span></button>
+                <button type="button" class="cp-btn" onclick="HomeGalleries.closePhotos()" aria-label="Cerrar"><span class="material-icons">close</span></button>
+            </div>
         </div>
         <div class="channel-photo-stage">
-            <button type="button" class="channel-stage-nav prev" onclick="ChannelUI.prevPhoto()" aria-label="Anterior"><span class="material-icons">chevron_left</span></button>
+            <button type="button" class="channel-stage-nav prev" onclick="HomeGalleries.photoPrev()" aria-label="Anterior"><span class="material-icons">chevron_left</span></button>
             <img id="channelPhotoImage" src="" alt="">
-            <button type="button" class="channel-stage-nav next" onclick="ChannelUI.nextPhoto()" aria-label="Siguiente"><span class="material-icons">chevron_right</span></button>
+            <button type="button" class="channel-stage-nav next" onclick="HomeGalleries.photoNext()" aria-label="Siguiente"><span class="material-icons">chevron_right</span></button>
         </div>
         <div class="channel-stage-meta">
             <span id="channelPhotoName"></span>
@@ -176,10 +179,57 @@
     </div>
 </div>
 
+<!-- Editor de documentos (.md / .txt), sin autoguardado -->
+<div class="channel-drawer" id="channelEditorDrawer" aria-hidden="true">
+    <div class="channel-drawer-panel">
+        <div class="channel-modal-header">
+            <strong id="channelEditorTitle"><span class="material-icons" aria-hidden="true">edit_note</span> Documento</strong>
+            <div class="channel-modal-actions">
+                <button type="button" class="ch-btn" id="channelEditorToggleBtn" onclick="HomeEditor.toggleMode()">
+                    <span class="material-icons" aria-hidden="true">visibility</span><span>Vista previa</span>
+                </button>
+                <button type="button" class="ch-btn primary" id="channelEditorSaveBtn" onclick="HomeEditor.save()">
+                    <span class="material-icons" aria-hidden="true">save</span><span>Guardar</span>
+                </button>
+                <button type="button" class="cp-btn" onclick="HomeEditor.close()" aria-label="Cerrar"><span class="material-icons">close</span></button>
+            </div>
+        </div>
+        <div class="channel-editor-toolbar">
+            <span id="channelEditorMeta" class="channel-editor-meta"></span>
+            <span id="channelEditorStatus" class="channel-editor-status"></span>
+        </div>
+        <div class="channel-editor-toolbar" id="channelEditorToolbar">
+            <button type="button" class="cp-btn" data-md-wrap="## " title="Título"><span class="material-icons">title</span></button>
+            <button type="button" class="cp-btn" data-md-wrap="**" title="Negrita"><span class="material-icons">format_bold</span></button>
+            <button type="button" class="cp-btn" data-md-wrap="*" title="Cursiva"><span class="material-icons">format_italic</span></button>
+            <button type="button" class="cp-btn" data-md-wrap="- " title="Lista"><span class="material-icons">format_list_bulleted</span></button>
+            <button type="button" class="cp-btn" data-md-wrap="`" title="Código"><span class="material-icons">code</span></button>
+            <button type="button" class="cp-btn" data-md-wrap="[" data-md-close="](https://)" title="Enlace"><span class="material-icons">link</span></button>
+        </div>
+        <div class="channel-editor-layout" id="channelEditorLayout">
+            <div class="channel-editor-pane" id="channelEditorEditPane">
+                <textarea id="channelEditorTextarea" class="channel-editor-textarea" spellcheck="false" aria-label="Contenido del documento"></textarea>
+            </div>
+            <div class="channel-editor-pane channel-editor-preview-pane" id="channelEditorPreviewPane">
+                <div class="channel-editor-preview-label">Vista previa · <span id="channelEditorPreviewLabel">Markdown</span></div>
+                <div id="channelEditorPreview" class="markdown-preview"></div>
+            </div>
+        </div>
+        <div class="channel-editor-footer">
+            <a class="ch-btn" id="channelEditorExplorerLink" href="{% url 'files.index' %}">
+                <span class="material-icons" aria-hidden="true">folder_open</span><span>Abrir en explorador</span>
+            </a>
+            <span class="channel-editor-hint">Guardado manual · Ctrl/Cmd + S</span>
+        </div>
+    </div>
+</div>
+
 <div class="channel-status" id="channelStatus" role="status"></div>
 
 <script src="{% static 'js/api.js' %}?v=1"></script>
 <script src="{% static 'js/player.js' %}?v=1"></script>
-<script src="{% static 'js/channel.js' %}?v=2"></script>
+<script src="{% static 'js/galleries.js' %}?v=1"></script>
+<script src="{% static 'js/editor.js' %}?v=1"></script>
+<script src="{% static 'js/channel.js' %}?v=3"></script>
 </body>
 </html>
