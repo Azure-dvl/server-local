@@ -8,6 +8,10 @@ from django.db.models import Q
 from django.shortcuts import render, get_object_or_404, redirect
 from django.http import HttpResponse, JsonResponse, FileResponse, Http404
 from django.views.generic import TemplateView
+from django.contrib import auth as django_auth
+from django.contrib.auth import authenticate, login as auth_login, logout as auth_logout
+from django.contrib.auth.decorators import login_required
+from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 from django.utils.text import get_valid_filename
@@ -55,6 +59,33 @@ class ChannelView(TemplateView):
     template_name = "files/channel.html"
 
 
+def explorer_login(request):
+    """Acceso con usuario/contraseña del .env para el explorador de archivos indexados."""
+    next_url = request.POST.get("next") or request.GET.get("next") or "/files/"
+    if request.method == "POST":
+        username = request.POST.get("username") or ""
+        password = request.POST.get("password") or ""
+        user = authenticate(request, username=username, password=password)
+        if user is not None:
+            auth_login(request, user)
+            return redirect(next_url if next_url.startswith("/") and not next_url.startswith("//") else "/files/")
+        return render(request, "files/login.html", {
+            "error": "Usuario o contraseña incorrectos.",
+            "username": username,
+            "next": next_url,
+        })
+    if request.user.is_authenticated:
+        return redirect(next_url if next_url.startswith("/") and not next_url.startswith("//") else "/files/")
+    return render(request, "files/login.html", {"next": next_url})
+
+
+@require_POST
+def explorer_logout(request):
+    auth_logout(request)
+    return redirect("index.index")
+
+
+@method_decorator(login_required, name="dispatch")
 class FileListView(TemplateView):
 
     def get(self, request):
@@ -299,6 +330,7 @@ def stream_audio(request, id):
     return response
 
 
+@login_required
 def download(request, id):
     file_obj = get_object_or_404(File, pk=id)
     file_path = file_obj.path
@@ -367,6 +399,7 @@ def stream_file(request, id):
     return response
 
 
+@login_required
 def download_folder(request, id):
     """
     Endpoint para descargar carpetas completas como ZIP
@@ -538,6 +571,7 @@ def _remove_existing_destination(dest_path: str, parent: File, name: str) -> int
 
 
 @require_GET
+@login_required
 def file_content(request, id):
     file_obj = get_object_or_404(File, pk=id, is_folder=False)
     if not _is_editable_text(file_obj):
@@ -556,6 +590,7 @@ def file_content(request, id):
 
 
 @csrf_exempt
+@login_required
 @require_POST
 def save_file_content(request, id):
     file_obj = get_object_or_404(File, pk=id, is_folder=False)
@@ -628,6 +663,7 @@ def _ensure_upload_subfolders(parent: File, parts: list[str]):
 
 
 @csrf_exempt
+@login_required
 @require_POST
 def upload_file(request):
     """Upload one or multiple files and folders into a specific folder (disabled at root)."""
@@ -784,6 +820,7 @@ def _chunk_path(session_dir: str, client_id: str, index: int) -> str:
 
 
 @csrf_exempt
+@login_required
 @require_POST
 def upload_init(request):
     """Create a chunked upload session; returns 409 with per-item conflicts when unresolved."""
@@ -900,6 +937,7 @@ def upload_init(request):
 
 
 @csrf_exempt
+@login_required
 @require_POST
 def upload_chunk(request):
     """Store one chunk of a file in an active upload session."""
@@ -940,6 +978,7 @@ def _write_readonly_error(exc: OSError):
 
 
 @csrf_exempt
+@login_required
 @require_POST
 def upload_complete(request):
     """Assemble uploaded chunks into their final paths and update the DB."""
@@ -1005,6 +1044,7 @@ def upload_complete(request):
 
 
 @csrf_exempt
+@login_required
 @require_POST
 def upload_cancel(request):
     """Discard an active chunked upload session."""
@@ -1019,6 +1059,7 @@ def upload_cancel(request):
 
 
 @csrf_exempt
+@login_required
 @require_POST
 def rename_item(request, id):
     file_obj = get_object_or_404(File, pk=id)
@@ -1085,6 +1126,7 @@ def rename_item(request, id):
 
 
 @csrf_exempt
+@login_required
 @require_POST
 def delete_item(request, id):
     file_obj = get_object_or_404(File, pk=id)
@@ -1197,6 +1239,7 @@ def cleanup_orphaned_files():
 
 
 @csrf_exempt
+@login_required
 @require_POST
 def create_text_file(request):
     """Create a new .md or .txt file in a specific folder."""
@@ -1333,6 +1376,7 @@ def folder_videos(request, id):
     return JsonResponse({"videos": result, "folder": folder.name})
 
 
+@login_required
 @require_GET
 def folder_tree(request):
     """List all folders for the move/copy destination picker (optionally excluding a subtree)."""
@@ -1364,6 +1408,7 @@ def folder_tree(request):
 
 
 @csrf_exempt
+@login_required
 @require_POST
 def create_folder(request):
     """Create a new folder inside an indexed folder (disabled at root)."""
@@ -1547,12 +1592,14 @@ def _transfer_item(request, id, move: bool):
 
 
 @csrf_exempt
+@login_required
 @require_POST
 def move_item(request, id):
     return _transfer_item(request, id, move=True)
 
 
 @csrf_exempt
+@login_required
 @require_POST
 def copy_item(request, id):
     return _transfer_item(request, id, move=False)

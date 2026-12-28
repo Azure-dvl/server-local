@@ -22,7 +22,7 @@ from django.contrib.staticfiles import finders
 from django.http import FileResponse, Http404
 from django.urls import path, include, re_path
 
-from . import views
+from files.views import ChannelView
 
 
 def serve_static(request, path):
@@ -38,7 +38,7 @@ def serve_static(request, path):
 
 
 urlpatterns = [
-    path("", views.IndexView.as_view(), name="index.index"),
+    path("", ChannelView.as_view(), name="index.index"),
     path("files/", include("files.urls")),
     path("api/files/", include("files.urls_api")),
     path("admin/", admin.site.urls),

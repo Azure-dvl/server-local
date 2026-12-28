@@ -1,0 +1,47 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Acceso · HomeServer</title>
+    <link rel="stylesheet" href="{% static 'css/tokens.css' %}?v=3">
+    <link rel="stylesheet" href="{% static 'css/login.css' %}?v=2">
+</head>
+<body>
+    <div class="login-page">
+        <div class="login-card">
+            <div class="login-brand">
+                <span class="material-icons" aria-hidden="true">stream</span>
+                <div>
+                    <h1>HomeServer</h1>
+                    <p>Acceso a los archivos indexados</p>
+                </div>
+            </div>
+
+            {% if error %}
+            <div class="login-error" role="alert">{{ error }}</div>
+            {% endif %}
+
+            <form method="post" action="{% url 'files.login' %}" class="login-form">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ next }}">
+                <label for="loginUsername">Usuario</label>
+                <input type="text" id="loginUsername" name="username" value="{{ username|default:'' }}" autocomplete="username" required autofocus>
+
+                <label for="loginPassword">Contraseña</label>
+                <input type="password" id="loginPassword" name="password" autocomplete="current-password" required>
+
+                <button type="submit" class="login-submit">
+                    <span class="material-icons" aria-hidden="true">login</span><span>Entrar</span>
+                </button>
+            </form>
+
+            <a href="{% url 'index.index' %}" class="login-back">
+                <span class="material-icons" aria-hidden="true">arrow_back</span><span>Volver al canal</span>
+            </a>
+            <div class="login-footnote">Credenciales definidas en <code>.env</code> (<code>INDEX_USER</code> / <code>INDEX_PASSWORD</code>)</div>
+        </div>
+    </div>
+</body>
+</html>

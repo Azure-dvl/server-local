@@ -161,10 +161,14 @@ MEDIA_URL = "/media/"
 # Crear directorios si no existen
 os.makedirs(os.path.join(MEDIA_ROOT, "zips"), exist_ok=True)
 
-# admin login
-LOGIN_URL = "/admin/login/"
+# Login del explorador de archivos indexados
+LOGIN_URL = "/files/login/"
+LOGIN_REDIRECT_URL = "/files/"
+LOGOUT_REDIRECT_URL = "/files/channel/"
 
 # File indexing config (used by load_files command)
 INDEX_PATHS = _env_list("INDEX_PATHS", ["/data"])
 INDEX_SERVER_NAME = os.environ.get("INDEX_SERVER_NAME", "local")
 INDEX_API_BASE = os.environ.get("INDEX_API_BASE", "http://localhost:8000")
+INDEX_USER = os.environ.get("INDEX_USER", "admin")
+INDEX_PASSWORD = os.environ.get("INDEX_PASSWORD", "homeserver2026")
