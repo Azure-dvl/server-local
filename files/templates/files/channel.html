@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>HomeServer · Canal</title>
     <link rel="stylesheet" href="{% static 'css/tokens.css' %}?v=1">
-    <link rel="stylesheet" href="{% static 'css/channel.css' %}?v=1">
+    <link rel="stylesheet" href="{% static 'css/channel.css' %}?v=2">
 </head>
 <body>
 <div class="channel-shell">
@@ -96,21 +96,90 @@
     </main>
 </div>
 
-<!-- Barra inferior fija (base para el reproductor global de la Fase 3) -->
+<!-- Reproductor global persistente -->
+<audio id="channelAudio" preload="metadata"></audio>
 <div class="channel-player-bar" id="channelPlayerBar">
     <div class="channel-player-now">
-        <span class="channel-player-cover"><span class="material-icons" aria-hidden="true">album</span></span>
+        <span class="channel-player-cover"><span class="material-icons" id="channelPlayerCoverIcon" aria-hidden="true">album</span></span>
         <div class="channel-player-label">
             <strong id="channelPlayerTitle">Sin reproducción activa</strong>
-            <small id="channelPlayerSubtitle">El reproductor global llega en la Fase 3</small>
+            <small id="channelPlayerSubtitle">Elige una canción para empezar</small>
         </div>
     </div>
-    <span class="channel-player-hint">La música sigue sonando mientras navegas</span>
+    <div class="channel-player-controls">
+        <button type="button" class="cp-btn" id="channelShuffleBtn" title="Aleatorio"><span class="material-icons" aria-hidden="true">shuffle</span></button>
+        <button type="button" class="cp-btn" id="channelPrevBtn" title="Anterior"><span class="material-icons" aria-hidden="true">skip_previous</span></button>
+        <button type="button" class="cp-btn main" id="channelPlayBtn" title="Reproducir"><span class="material-icons" id="channelPlayIcon" aria-hidden="true">play_arrow</span></button>
+        <button type="button" class="cp-btn" id="channelNextBtn" title="Siguiente"><span class="material-icons" aria-hidden="true">skip_next</span></button>
+        <button type="button" class="cp-btn" id="channelRepeatBtn" title="Repetir: off"><span class="material-icons" aria-hidden="true">repeat</span></button>
+    </div>
+    <div class="channel-player-progress">
+        <span class="cp-time" id="channelCurrentTime">0:00</span>
+        <input type="range" id="channelSeek" class="cp-seek" min="0" max="100" value="0" step="0.1" aria-label="Progreso">
+        <span class="cp-time" id="channelDuration">0:00</span>
+    </div>
+    <div class="channel-player-extra">
+        <span class="material-icons cp-volume-icon" aria-hidden="true">volume_up</span>
+        <input type="range" id="channelVolume" class="cp-volume" min="0" max="1" step="0.05" value="1" aria-label="Volumen">
+        <button type="button" class="cp-btn" id="channelQueueBtn" title="Lista de reproducción"><span class="material-icons" aria-hidden="true">queue_music</span></button>
+        <button type="button" class="cp-btn" id="channelClosePlayerBtn" title="Ocultar reproductor"><span class="material-icons" aria-hidden="true">expand_more</span></button>
+    </div>
+    <div class="channel-queue-panel" id="channelQueuePanel">
+        <div class="queue-header">
+            <strong>Lista de reproducción</strong>
+            <button type="button" class="cp-btn" id="channelClearQueueBtn" title="Vaciar lista"><span class="material-icons" aria-hidden="true">delete_sweep</span></button>
+        </div>
+        <ol class="queue-items" id="channelQueueItems"></ol>
+    </div>
+</div>
+<button type="button" class="channel-player-reopen" id="channelPlayerReopen" aria-label="Mostrar reproductor">
+    <span class="material-icons" aria-hidden="true">play_arrow</span>
+</button>
+
+<!-- Visor de video del canal -->
+<div class="channel-modal" id="channelVideoModal" aria-hidden="true">
+    <div class="channel-modal-card channel-video-card">
+        <div class="channel-modal-header">
+            <strong id="channelVideoModalTitle"><span class="material-icons" aria-hidden="true">movie</span> Video</strong>
+            <button type="button" class="cp-btn" onclick="ChannelUI.closeVideo()" aria-label="Cerrar"><span class="material-icons">close</span></button>
+        </div>
+        <div class="channel-video-stage">
+            <button type="button" class="channel-stage-nav prev" onclick="ChannelUI.prevVideo()" aria-label="Anterior"><span class="material-icons">chevron_left</span></button>
+            <video id="channelVideoPlayer" controls playsinline></video>
+            <button type="button" class="channel-stage-nav next" onclick="ChannelUI.nextVideo()" aria-label="Siguiente"><span class="material-icons">chevron_right</span></button>
+        </div>
+        <div class="channel-stage-meta">
+            <span id="channelVideoName"></span>
+            <span id="channelVideoCounter"></span>
+        </div>
+        <div class="channel-strip" id="channelVideoStrip"></div>
+    </div>
+</div>
+
+<!-- Visor de fotos del canal -->
+<div class="channel-modal" id="channelPhotoModal" aria-hidden="true">
+    <div class="channel-modal-card channel-photo-card">
+        <div class="channel-modal-header">
+            <strong id="channelPhotoModalTitle"><span class="material-icons" aria-hidden="true">photo_library</span> Fotos</strong>
+            <button type="button" class="cp-btn" onclick="ChannelUI.closePhoto()" aria-label="Cerrar"><span class="material-icons">close</span></button>
+        </div>
+        <div class="channel-photo-stage">
+            <button type="button" class="channel-stage-nav prev" onclick="ChannelUI.prevPhoto()" aria-label="Anterior"><span class="material-icons">chevron_left</span></button>
+            <img id="channelPhotoImage" src="" alt="">
+            <button type="button" class="channel-stage-nav next" onclick="ChannelUI.nextPhoto()" aria-label="Siguiente"><span class="material-icons">chevron_right</span></button>
+        </div>
+        <div class="channel-stage-meta">
+            <span id="channelPhotoName"></span>
+            <span id="channelPhotoCounter"></span>
+        </div>
+        <div class="channel-strip" id="channelPhotoStrip"></div>
+    </div>
 </div>
 
 <div class="channel-status" id="channelStatus" role="status"></div>
 
 <script src="{% static 'js/api.js' %}?v=1"></script>
-<script src="{% static 'js/channel.js' %}?v=1"></script>
+<script src="{% static 'js/player.js' %}?v=1"></script>
+<script src="{% static 'js/channel.js' %}?v=2"></script>
 </body>
 </html>

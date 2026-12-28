@@ -281,24 +281,25 @@ Comando: `python manage.py load_files`
 
 ### Navegación AJAX y reproductor flotante
 - `navigateToFiles(url)` obtiene `partial_list.html` con `X-Requested-With: XMLHttpRequest`, reemplaza `#filesContent`, actualiza la barra superior, sincroniza los formularios persistentes de subida/creación con la carpeta actual (`setTopbarForContext` → `syncCurrentFolderInModals`) y usa `history.pushState`/`popstate`. Intercepta `a.item-link`, `.breadcrumbs a` y `.btn-back-nav` para no recargar la página. Los formularios `#uploadForm`, `#createTextForm` y `#createFolderForm` están siempre en el DOM y envían `parent` desde `currentFolderId()`, de modo que funcionan tanto en carga inicial como tras navegar por AJAX. Cierra video y galerías al navegar.
-- El reproductor flotante se mantiene visible y reproduciendo mientras se navega por carpetas:
+- El reproductor flotante se mantiene visible y reproduciendo mientras se navega por carpetas; su lógica está en `static/js/player.js` (compartida con el canal, ver §7.2.1):
   - `<audio id="musicAudio">` con controles anterior / play-pausa / siguiente, barra de progreso (seek), tiempo, botón de lista y cerrar.
-  - Funciones: `playAudioNow`, `addAudioToQueue`, `playFolderAudio`, `musicLoadIndex`, `musicToggle`, `musicNext`, `musicPrev`, `renderPlaylist`, `togglePlaylistPanel`, `clearPlaylist`, `closeMusicPlayer`.
+  - Funciones globales: `playAudioNow`, `addAudioToQueue`, `playFolderAudio`, `musicLoadIndex`, `musicToggle`, `musicNext`, `musicPrev`, `removeFromPlaylist`, `clearPlaylist`, `togglePlaylistPanel`, `closeMusicPlayer`.
   - Lista de reproducción persistida en `localStorage` (`homeserver_playlist_v1`).
-  - Al abrir un video (`openVideoModal`), se **pausa automáticamente** la música (monkey-patch de `window.openVideoModal`); no se reanuda sola al cerrar el video.
+  - Al abrir un video (`openVideoModal`, `openVideoGalleryModal` o `openCurrentVideoGalleryAt`), se **pausa automáticamente** la música; no se reanuda sola al cerrar el video.
   - CSS de `.music-player` y `.playlist-panel` en `files.css`, con adaptación a pantallas `<=720px`.
 
-## 7.2.1. Canal de streaming (`files/templates/files/channel.html`) — Fase 0 + 1
+## 7.2.1. Canal de streaming (`files/templates/files/channel.html`) — Fase 0 + 1, 2 + 3
 - Convive con el explorador clásico: `index.html` incorpora el botón **«Vista canal»** en la barra superior (también tras navegación AJAX vía `setTopbarForContext`), y el canal enlaza de vuelta al **Explorador clásico**.
-- **Tema oscuro único** definido en `static/css/tokens.css` (`--bg`, `--surface`, acentos por tipo `--music`, `--video`, `--image`, `--doc`, `--cloud`) con Material Icons locales. Layout en `static/css/channel.css`: sidebar de canales, topbar con buscador, hero con portada difuminada, rieles horizontales de cards y barra inferior fija (base del reproductor global de la Fase 3). Responsive (`<=1024px` sidebar colapsada, `<=720px` drawer).
+- **Tema oscuro único** definido en `static/css/tokens.css` (`--bg`, `--surface`, acentos por tipo `--music`, `--video`, `--image`, `--doc`, `--cloud`) con Material Icons locales. Layout en `static/css/channel.css`: sidebar de canales, topbar con buscador, hero con portada difuminada, rieles horizontales de cards, visores modales y barra inferior del reproductor global. Responsive (`<=1024px` sidebar colapsada, `<=720px` drawer y barra compacta).
 - `static/js/api.js`: `fetchJSON`, `escapeHtml`, `formatBytes`, `iconForType`, `labelForType`, `showStatus`, CSRF.
-- `static/js/channel.js`: carga `/files/library/`, renderiza hero + rieles por canal (`#inicio`, `#music`, `#videos`, `#images`, `#documents`, `#cloud`), contadores en el sidebar y **buscador de música y video** (`/files/search/?q=&type=media`, debounce 220 ms, atajo `/`, `Esc` cierra). Los documentos se muestran **agrupados por carpeta** para saber su ubicación. Por ahora las cards abren la carpeta en el explorador clásico, hasta que la Fase 3 conecte el reproductor global.
+- `static/js/player.js`: **reproductor global compartido** por el canal y el explorador clásico (misma lista en `localStorage` `homeserver_playlist_v1`). En el canal se muestra como barra inferior fija (`#channelPlayerBar`) con portada, título/carpeta, anterior/play/siguiente, aleatorio, repetir (off/toda/una), seek + tiempos, volumen, panel de lista (`#channelQueuePanel`) y botón para ocultar/reabrir; en el explorador clásico conserva el reproductor flotante `#musicPlayer` y expone las mismas funciones globales (`playAudioNow`, `addAudioToQueue`, `playFolderAudio`, `musicToggle`, etc.). Pausa automática de la música al abrir un video o la galería de videos, sin reanudación automática.
+- `static/js/channel.js`: carga `/files/library/`, renderiza hero (destacado o último reproducido guardado en `homeserver_last_played_v1`) + rieles por canal (`#inicio`, `#music`, `#videos`, `#images`, `#documents`, `#cloud`), contadores en el sidebar y **buscador de música y video** (`/files/search/?q=&type=media`, debounce 220 ms, atajo `/`, `Esc` cierra). Cards interactivas con acciones al pasar el cursor: reproducir/encolar música, abrir visor de video (`#channelVideoModal` con anterior/siguiente, miniaturas, flechas y `Esc`), abrir visor de fotos (`#channelPhotoModal`) o abrir la carpeta del documento. Los resultados de búsqueda reproducen música o abren el video directamente. Los documentos se muestran **agrupados por carpeta** para saber su ubicación.
 - Decisiones del usuario para el diseño completo: **mantener ambos modos**, **solo oscuro**, **subida por chunks** (Fase 6), **sin autoguardado** en el editor, **agrupar música/video/foto por tipo** y **documentos por carpeta**, y **buscador específico de video y música**.
 
 ## 7.3. Estáticos disponibles
 - `python_casa/static/css/files.css` (explorador, modales, galería y reproductor flotante)
 - `python_casa/static/css/tokens.css` y `python_casa/static/css/channel.css` (canal de streaming, tema oscuro)
-- `python_casa/static/js/api.js` y `python_casa/static/js/channel.js` (canal de streaming)
+- `python_casa/static/js/api.js`, `python_casa/static/js/player.js` y `python_casa/static/js/channel.js` (canal y reproductor global)
 - `python_casa/static/fonts/material-icons.woff2` (fuente de iconos local)
 - `python_casa/static/css/login.css`
 - `python_casa/static/css/catalogos.css` (sin uso actual)
