@@ -50,6 +50,11 @@ def _resolve_root_children():
     return roots.order_by("name"), root_files
 
 
+class ChannelView(TemplateView):
+    """Vista 'canal de streaming' (convive con el explorador clásico)."""
+    template_name = "files/channel.html"
+
+
 class FileListView(TemplateView):
 
     def get(self, request):
@@ -118,8 +123,129 @@ class FileListView(TemplateView):
 
         # Agregar la raíz al principio
         breadcrumbs.insert(0, {"name": "Inicio", "id": None})
-
         return breadcrumbs
+
+
+# ---------------------------
+# Vista "canal" / biblioteca
+# ---------------------------
+
+def _media_type(file_obj: File) -> str:
+    if file_obj.is_audio:
+        return "music"
+    if file_obj.is_video:
+        return "video"
+    if file_obj.is_image:
+        return "image"
+    if _is_editable_text(file_obj):
+        return "document"
+    return "other"
+
+
+def _media_item(file_obj: File) -> dict:
+    media_type = _media_type(file_obj)
+    url = f"/files/stream-audio/{file_obj.id}/" if media_type == "music" else f"/files/stream/{file_obj.id}/"
+    return {
+        "id": file_obj.id,
+        "name": file_obj.name,
+        "type": media_type,
+        "url": url,
+        "folder": file_obj.parent.name if file_obj.parent else "",
+        "folder_id": file_obj.parent_id,
+        "size": file_obj.file_size or 0,
+        "mime": file_obj.mime_type or "",
+        "mtime": file_obj.last_modified or 0,
+    }
+
+
+def _existing_media_items(queryset, limit: int | None = None) -> list[dict]:
+    items = []
+    for obj in queryset:
+        if obj.path and os.path.exists(obj.path):
+            items.append(_media_item(obj))
+            if limit and len(items) >= limit:
+                break
+    return items
+
+
+def _query_limit(request, default: int, maximum: int) -> int:
+    try:
+        return min(maximum, max(1, int(request.GET.get("limit", default))))
+    except (TypeError, ValueError):
+        return default
+
+
+@require_GET
+def library_feed(request):
+    """Agrega la biblioteca por tipo para los rieles del canal."""
+    limit = _query_limit(request, 60, 200)
+    # Consultas separadas por tipo (mismo criterio de extensiones que File.is_audio/is_image)
+    audio_filter = Q()
+    for ext in File.AUDIO_EXTENSIONS:
+        audio_filter |= Q(name__iendswith=ext)
+    music = _existing_media_items(
+        File.objects.filter(is_folder=False).filter(audio_filter)
+        .select_related("parent").order_by("-last_modified", "name"), limit
+    )
+    videos = _existing_media_items(
+        File.objects.filter(is_folder=False, is_video=True)
+        .select_related("parent").order_by("-last_modified", "name"), limit
+    )
+    image_filter = Q()
+    for ext in File.IMAGE_EXTENSIONS:
+        image_filter |= Q(name__iendswith=ext)
+    images = _existing_media_items(
+        File.objects.filter(is_folder=False).filter(image_filter)
+        .select_related("parent").order_by("-last_modified", "name"), limit
+    )
+    doc_filter = Q()
+    for ext in TEXT_EDITABLE_EXTS:
+        doc_filter |= Q(name__iendswith=ext)
+    docs = _existing_media_items(
+        File.objects.filter(is_folder=False).filter(doc_filter)
+        .select_related("parent").order_by("parent__name", "name"), limit * 2
+    )
+    # Documentos agrupados por carpeta (para saber a dónde pertenecen)
+    doc_groups = {}
+    for item in docs:
+        key = item["folder_id"] or 0
+        group = doc_groups.setdefault(key, {"folder": item["folder"] or "Sin carpeta", "folder_id": item["folder_id"], "items": []})
+        group["items"].append(item)
+    documents = sorted(doc_groups.values(), key=lambda g: g["folder"].lower())
+
+    return JsonResponse({
+        "music": music,
+        "videos": videos,
+        "images": images,
+        "documents": documents,
+        "counts": {"music": len(music), "videos": len(videos), "images": len(images), "documents": len(docs)},
+    })
+
+
+@require_GET
+def library_search(request):
+    """Buscador de música y video (o todos los tipos si se pide type=all)."""
+    q = (request.GET.get("q") or "").strip()
+    media_type = (request.GET.get("type") or "media").strip().lower()
+    limit = _query_limit(request, 40, 100)
+    if len(q) < 2:
+        return JsonResponse({"query": q, "type": media_type, "results": [], "count": 0})
+
+    qs = File.objects.filter(is_folder=False, name__icontains=q).select_related("parent").order_by("name")
+    results = []
+    for obj in qs:
+        if not obj.path or not os.path.exists(obj.path):
+            continue
+        mtype = _media_type(obj)
+        if media_type in {"media", "video_music"}:
+            if mtype not in {"music", "video"}:
+                continue
+        elif media_type != "all" and mtype != media_type:
+            continue
+        results.append(_media_item(obj))
+        if len(results) >= limit:
+            break
+    return JsonResponse({"query": q, "type": media_type, "results": results, "count": len(results)})
 
 
 @require_GET

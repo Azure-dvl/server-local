@@ -4,6 +4,9 @@ from . import views
 
 urlpatterns = [
     path("", views.FileListView.as_view(), name="files.index"),
+    path("channel/", views.ChannelView.as_view(), name="files.channel"),
+    path("library/", views.library_feed, name="files.library"),
+    path("search/", views.library_search, name="files.search"),
     path("download/<int:id>/", views.download, name="download"),
     path("stream/<int:id>/", views.stream_file, name="stream_file"),
     path("stream-audio/<int:id>/", views.stream_audio, name="stream_audio"),

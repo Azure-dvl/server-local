@@ -167,6 +167,9 @@ Representa un archivo o carpeta indexado.
 | Ruta | Vista | Nombre | Método |
 |---|---|---|---|
 | `""` (`/files/`) | `FileListView.as_view()` | `files.index` | GET (HTML completo o fragmento AJAX) |
+| `channel/` (`/files/channel/`) | `ChannelView.as_view()` | `files.channel` | GET (vista "canal de streaming") |
+| `library/` | `library_feed` | `files.library` | GET (JSON de biblioteca agrupada por tipo) |
+| `search/` | `library_search` | `files.search` | GET (JSON de búsqueda de música y video) |
 | `download/<int:id>/` | `download` | `download` | GET |
 | `stream/<int:id>/` | `stream_file` | `stream_file` | GET (video, soporte `Range`) |
 | `stream-audio/<int:id>/` | `stream_audio` | `stream_audio` | GET (audio, soporte `Range`) |
@@ -285,8 +288,17 @@ Comando: `python manage.py load_files`
   - Al abrir un video (`openVideoModal`), se **pausa automáticamente** la música (monkey-patch de `window.openVideoModal`); no se reanuda sola al cerrar el video.
   - CSS de `.music-player` y `.playlist-panel` en `files.css`, con adaptación a pantallas `<=720px`.
 
+## 7.2.1. Canal de streaming (`files/templates/files/channel.html`) — Fase 0 + 1
+- Convive con el explorador clásico: `index.html` incorpora el botón **«Vista canal»** en la barra superior (también tras navegación AJAX vía `setTopbarForContext`), y el canal enlaza de vuelta al **Explorador clásico**.
+- **Tema oscuro único** definido en `static/css/tokens.css` (`--bg`, `--surface`, acentos por tipo `--music`, `--video`, `--image`, `--doc`, `--cloud`) con Material Icons locales. Layout en `static/css/channel.css`: sidebar de canales, topbar con buscador, hero con portada difuminada, rieles horizontales de cards y barra inferior fija (base del reproductor global de la Fase 3). Responsive (`<=1024px` sidebar colapsada, `<=720px` drawer).
+- `static/js/api.js`: `fetchJSON`, `escapeHtml`, `formatBytes`, `iconForType`, `labelForType`, `showStatus`, CSRF.
+- `static/js/channel.js`: carga `/files/library/`, renderiza hero + rieles por canal (`#inicio`, `#music`, `#videos`, `#images`, `#documents`, `#cloud`), contadores en el sidebar y **buscador de música y video** (`/files/search/?q=&type=media`, debounce 220 ms, atajo `/`, `Esc` cierra). Los documentos se muestran **agrupados por carpeta** para saber su ubicación. Por ahora las cards abren la carpeta en el explorador clásico, hasta que la Fase 3 conecte el reproductor global.
+- Decisiones del usuario para el diseño completo: **mantener ambos modos**, **solo oscuro**, **subida por chunks** (Fase 6), **sin autoguardado** en el editor, **agrupar música/video/foto por tipo** y **documentos por carpeta**, y **buscador específico de video y música**.
+
 ## 7.3. Estáticos disponibles
 - `python_casa/static/css/files.css` (explorador, modales, galería y reproductor flotante)
+- `python_casa/static/css/tokens.css` y `python_casa/static/css/channel.css` (canal de streaming, tema oscuro)
+- `python_casa/static/js/api.js` y `python_casa/static/js/channel.js` (canal de streaming)
 - `python_casa/static/fonts/material-icons.woff2` (fuente de iconos local)
 - `python_casa/static/css/login.css`
 - `python_casa/static/css/catalogos.css` (sin uso actual)

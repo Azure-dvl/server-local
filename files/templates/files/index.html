@@ -29,6 +29,10 @@
             {% endif %}
         </div>
         <div class="topbar-right">
+            <a href="{% url 'files.channel' %}" class="btn-secondary" id="btnOpenChannel">
+                <span class="material-icons" aria-hidden="true">stream</span>
+                <span>Vista canal</span>
+            </a>
             {% if has_videos %}
             <button type="button" class="btn-secondary" id="btnOpenVideoGallery">
                 <span class="material-icons" aria-hidden="true">movie</span>
@@ -1213,6 +1217,11 @@
         const showVideoGallery = typeof hasVideos === 'boolean' ? hasVideos : Boolean(ctx && ctx.dataset.hasVideos === '1');
         const right = document.querySelector('.topbar-right');
         if (right) {
+            const channelHtml = `
+                <a href="{% url 'files.channel' %}" class="btn-secondary" id="btnOpenChannel">
+                    <span class="material-icons" aria-hidden="true">stream</span>
+                    <span>Vista canal</span>
+                </a>`;
             const videoGalleryHtml = showVideoGallery ? `
                 <button type="button" class="btn-secondary" id="btnOpenVideoGallery">
                     <span class="material-icons" aria-hidden="true">movie</span>
@@ -1224,7 +1233,7 @@
                     <span>Galería</span>
                 </button>` : '';
             if (canUpload) {
-                right.innerHTML = `${videoGalleryHtml}${galleryHtml}
+                right.innerHTML = `${channelHtml}${videoGalleryHtml}${galleryHtml}
                 <button type="button" class="btn-secondary" id="btnOpenCreateFolder">
                     <span class="material-icons" aria-hidden="true">create_new_folder</span>
                     <span>Nueva carpeta</span>
@@ -1238,7 +1247,7 @@
                     <span>Subir archivos</span>
                 </button>`;
             } else {
-                right.innerHTML = `${videoGalleryHtml}${galleryHtml}`;
+                right.innerHTML = `${channelHtml}${videoGalleryHtml}${galleryHtml}`;
             }
             wireTopbarButtons();
         }

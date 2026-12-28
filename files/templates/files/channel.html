@@ -1,0 +1,116 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HomeServer · Canal</title>
+    <link rel="stylesheet" href="{% static 'css/tokens.css' %}?v=1">
+    <link rel="stylesheet" href="{% static 'css/channel.css' %}?v=1">
+</head>
+<body>
+<div class="channel-shell">
+    <!-- Sidebar de canales -->
+    <aside class="channel-sidebar" id="channelSidebar">
+        <div class="channel-brand">
+            <span class="brand-icon"><span class="material-icons" aria-hidden="true">stream</span></span>
+            <div><strong>HomeServer</strong><small>Stream · canal personal</small></div>
+        </div>
+
+        <nav class="channel-nav-group" aria-label="Canales">
+            <div class="channel-nav-label">Canales</div>
+            <a class="channel-nav-item active" href="#inicio" data-tab="inicio">
+                <span class="material-icons" aria-hidden="true">home</span><span>Inicio</span>
+            </a>
+            <a class="channel-nav-item" href="#music" data-tab="music">
+                <span class="material-icons" aria-hidden="true">music_note</span><span>Música</span>
+                <span class="nav-count" id="countMusic">0</span>
+            </a>
+            <a class="channel-nav-item" href="#videos" data-tab="videos">
+                <span class="material-icons" aria-hidden="true">movie</span><span>Videos</span>
+                <span class="nav-count" id="countVideos">0</span>
+            </a>
+            <a class="channel-nav-item" href="#images" data-tab="images">
+                <span class="material-icons" aria-hidden="true">photo_library</span><span>Fotos</span>
+                <span class="nav-count" id="countImages">0</span>
+            </a>
+            <a class="channel-nav-item" href="#documents" data-tab="documents">
+                <span class="material-icons" aria-hidden="true">description</span><span>Documentos</span>
+                <span class="nav-count" id="countDocuments">0</span>
+            </a>
+        </nav>
+
+        <nav class="channel-nav-group" aria-label="Almacenamiento">
+            <div class="channel-nav-label">Almacenamiento</div>
+            <a class="channel-nav-item" href="#cloud" data-tab="cloud">
+                <span class="material-icons" aria-hidden="true">cloud_upload</span><span>Nube / Subidas</span>
+            </a>
+            <a class="channel-nav-item" href="{% url 'files.index' %}" data-tab="explorer">
+                <span class="material-icons" aria-hidden="true">folder_open</span><span>Explorador clásico</span>
+            </a>
+        </nav>
+
+        <div class="channel-sidebar-footer">HomeServer · biblioteca local</div>
+    </aside>
+
+    <main class="channel-main">
+        <header class="channel-topbar">
+            <button type="button" class="ch-btn" id="btnToggleSidebar" aria-label="Abrir menú">
+                <span class="material-icons" aria-hidden="true">menu</span>
+            </button>
+            <div class="channel-search-wrap">
+                <span class="material-icons" aria-hidden="true">search</span>
+                <input type="search" id="channelSearch" class="channel-search"
+                       placeholder="Buscar música y videos por nombre..." autocomplete="off">
+                <button type="button" class="channel-search-clear" id="searchClear" aria-label="Limpiar búsqueda">
+                    <span class="material-icons">close</span>
+                </button>
+                <div class="channel-search-results" id="searchResults"></div>
+            </div>
+            <div class="channel-topbar-actions">
+                <a class="ch-btn" href="{% url 'files.index' %}">
+                    <span class="material-icons" aria-hidden="true">folder_open</span><span>Explorador</span>
+                </a>
+                <a class="ch-btn primary" href="{% url 'files.index' %}">
+                    <span class="material-icons" aria-hidden="true">cloud_upload</span><span>Subir a la nube</span>
+                </a>
+            </div>
+        </header>
+
+        <div class="channel-body" id="channelBody">
+            <section class="channel-hero" id="channelHero">
+                <div class="channel-hero-content">
+                    <div class="channel-hero-badge" id="heroBadge">HomeServer Stream</div>
+                    <h1 id="heroTitle">Tu biblioteca, como un canal</h1>
+                    <p id="heroMeta">Música, videos, fotos y documentos servidos desde tu propio equipo.</p>
+                    <div class="channel-hero-actions">
+                        <a class="ch-btn primary" href="{% url 'files.index' %}">
+                            <span class="material-icons" aria-hidden="true">folder_open</span><span>Explorar archivos</span>
+                        </a>
+                    </div>
+                </div>
+            </section>
+
+            <div id="channelSections"></div>
+        </div>
+    </main>
+</div>
+
+<!-- Barra inferior fija (base para el reproductor global de la Fase 3) -->
+<div class="channel-player-bar" id="channelPlayerBar">
+    <div class="channel-player-now">
+        <span class="channel-player-cover"><span class="material-icons" aria-hidden="true">album</span></span>
+        <div class="channel-player-label">
+            <strong id="channelPlayerTitle">Sin reproducción activa</strong>
+            <small id="channelPlayerSubtitle">El reproductor global llega en la Fase 3</small>
+        </div>
+    </div>
+    <span class="channel-player-hint">La música sigue sonando mientras navegas</span>
+</div>
+
+<div class="channel-status" id="channelStatus" role="status"></div>
+
+<script src="{% static 'js/api.js' %}?v=1"></script>
+<script src="{% static 'js/channel.js' %}?v=1"></script>
+</body>
+</html>
