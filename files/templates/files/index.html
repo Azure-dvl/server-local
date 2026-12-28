@@ -1104,8 +1104,33 @@
     }
 
 </script>
+<div class="upload-queue-floating cloud-queue-panel" id="uploadQueuePanel">
+    <div class="cloud-queue-header">
+        <strong><span class="material-icons" aria-hidden="true">cloud_queue</span> Subida por bloques</strong>
+        <span id="uploadQueueGlobalText">0 B / 0 B · 0%</span>
+    </div>
+    <div class="cloud-global-bar"><span id="uploadQueueGlobalBar"></span></div>
+    <div class="cloud-queue-items" id="uploadQueueItems"></div>
+</div>
+<div class="cloud-drop-overlay" id="cloudDropOverlay" aria-hidden="true">
+    <div class="cloud-drop-overlay-card">
+        <span class="material-icons" aria-hidden="true">cloud_upload</span>
+        <strong>Suelta para subir a la carpeta actual</strong>
+    </div>
+</div>
+<script src="{% static 'js/api.js' %}?v=2"></script>
 <script src="{% static 'js/player.js' %}?v=1"></script>
 <script src="{% static 'js/galleries.js' %}?v=1"></script>
 <script src="{% static 'js/editor.js' %}?v=1"></script>
+<script src="{% static 'js/upload.js' %}?v=1"></script>
+<script>
+    if (window.HomeUpload) {
+        HomeUpload.attachGlobalDrop({
+            enabled: () => Boolean(currentFolderId()),
+            targetFn: () => currentFolderId(),
+            onComplete: () => setTimeout(() => refreshFiles(), 400)
+        });
+    }
+</script>
 </body>
 </html>

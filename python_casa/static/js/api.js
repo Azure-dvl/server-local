@@ -16,10 +16,20 @@
         return value;
     }
 
-    async function fetchJSON(url) {
-        const resp = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+    async function fetchJSON(url, options) {
+        const opts = options || {};
+        const headers = Object.assign({ 'X-Requested-With': 'XMLHttpRequest' }, opts.headers || {});
+        if (opts.method && opts.method.toUpperCase() !== 'GET') {
+            headers['X-CSRFToken'] = getCookie('csrftoken') || '';
+        }
+        const resp = await fetch(url, Object.assign({}, opts, { headers }));
         const data = await resp.json().catch(() => ({}));
-        if (!resp.ok) throw new Error(data.error || 'Error al cargar datos');
+        if (!resp.ok) {
+            const err = new Error(data.error || 'Error al cargar datos');
+            err.status = resp.status;
+            err.data = data;
+            throw err;
+        }
         return data;
     }
 
@@ -59,8 +69,16 @@
     }
 
     function showStatus(message, kind = 'info') {
-        const el = document.getElementById('channelStatus');
+        const el = document.getElementById('channelStatus') || document.getElementById('statusMessage');
         if (!el) return;
+        if (el.id === 'statusMessage') {
+            el.textContent = message;
+            el.className = 'status-message ' + (kind === 'error' ? 'error' : kind === 'success' ? 'success' : '');
+            el.style.display = 'block';
+            clearTimeout(global.__channelStatusTimer);
+            global.__channelStatusTimer = setTimeout(() => { el.style.display = 'none'; }, 3500);
+            return;
+        }
         el.textContent = message;
         el.className = 'channel-status ' + kind;
         el.style.display = 'block';

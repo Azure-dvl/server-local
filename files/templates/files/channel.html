@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>HomeServer · Canal</title>
     <link rel="stylesheet" href="{% static 'css/tokens.css' %}?v=1">
-    <link rel="stylesheet" href="{% static 'css/channel.css' %}?v=3">
+    <link rel="stylesheet" href="{% static 'css/channel.css' %}?v=4">
 </head>
 <body>
 <div class="channel-shell">
@@ -71,7 +71,7 @@
                 <a class="ch-btn" href="{% url 'files.index' %}">
                     <span class="material-icons" aria-hidden="true">folder_open</span><span>Explorador</span>
                 </a>
-                <a class="ch-btn primary" href="{% url 'files.index' %}">
+                <a class="ch-btn primary" href="#cloud" data-tab="cloud">
                     <span class="material-icons" aria-hidden="true">cloud_upload</span><span>Subir a la nube</span>
                 </a>
             </div>
@@ -92,8 +92,52 @@
             </section>
 
             <div id="channelSections"></div>
+
+            <!-- Canal Nube: subida masiva por chunks -->
+            <section class="channel-cloud" id="cloudView" aria-label="Nube / Subidas">
+                <div class="cloud-head">
+                    <div>
+                        <h1><span class="material-icons" aria-hidden="true">cloud_upload</span> Subida masiva a la nube</h1>
+                        <p>Arrastra archivos o carpetas completas: se envían por bloques de 4 MB, conservan sus subcarpetas y los conflictos se resuelven archivo por archivo.</p>
+                    </div>
+                    <div class="cloud-target">
+                        <label for="cloudTargetSelect">Carpeta destino</label>
+                        <select id="cloudTargetSelect" class="cloud-select"></select>
+                    </div>
+                </div>
+                <div class="cloud-dropzone" id="cloudDropzone" tabindex="0" role="button" aria-label="Soltar archivos o carpetas para subir">
+                    <span class="material-icons cloud-drop-icon" aria-hidden="true">cloud_upload</span>
+                    <strong>Suelta archivos o carpetas aquí</strong>
+                    <small>Se mantienen las subcarpetas · bloques de 4 MB · hasta 500 archivos por lote</small>
+                    <div class="cloud-pickers">
+                        <button type="button" class="ch-btn primary" onclick="document.getElementById('cloudFileInput').click()">
+                            <span class="material-icons" aria-hidden="true">upload_file</span><span>Seleccionar archivos</span>
+                        </button>
+                        <button type="button" class="ch-btn" onclick="document.getElementById('cloudFolderInput').click()">
+                            <span class="material-icons" aria-hidden="true">folder_open</span><span>Seleccionar carpeta</span>
+                        </button>
+                    </div>
+                    <input type="file" id="cloudFileInput" multiple hidden>
+                    <input type="file" id="cloudFolderInput" webkitdirectory directory multiple hidden>
+                </div>
+                <div class="cloud-queue-panel" id="cloudQueuePanel">
+                    <div class="cloud-queue-header">
+                        <strong><span class="material-icons" aria-hidden="true">cloud_queue</span> Cola de transferencias</strong>
+                        <span id="cloudGlobalText">0 B / 0 B · 0%</span>
+                    </div>
+                    <div class="cloud-global-bar"><span id="cloudGlobalBar"></span></div>
+                    <div class="cloud-queue-items" id="cloudQueueItems"></div>
+                </div>
+            </section>
         </div>
     </main>
+</div>
+
+<div class="cloud-drop-overlay" id="cloudDropOverlay" aria-hidden="true">
+    <div class="cloud-drop-overlay-card">
+        <span class="material-icons" aria-hidden="true">cloud_upload</span>
+        <strong>Suelta para subir a la nube</strong>
+    </div>
 </div>
 
 <!-- Reproductor global persistente -->
@@ -226,10 +270,11 @@
 
 <div class="channel-status" id="channelStatus" role="status"></div>
 
-<script src="{% static 'js/api.js' %}?v=1"></script>
+<script src="{% static 'js/api.js' %}?v=2"></script>
 <script src="{% static 'js/player.js' %}?v=1"></script>
 <script src="{% static 'js/galleries.js' %}?v=1"></script>
 <script src="{% static 'js/editor.js' %}?v=1"></script>
-<script src="{% static 'js/channel.js' %}?v=3"></script>
+<script src="{% static 'js/upload.js' %}?v=1"></script>
+<script src="{% static 'js/channel.js' %}?v=4"></script>
 </body>
 </html>

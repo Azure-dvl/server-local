@@ -13,7 +13,7 @@ from django.views.decorators.http import require_GET, require_POST
 from django.utils.text import get_valid_filename
 from django.conf import settings
 
-import os, json
+import os, json, uuid
 import shutil
 
 from .models import File, Server
@@ -747,6 +747,275 @@ def upload_file(request):
         "name": first.get("name"),
         "size": first.get("size"),
     })
+
+
+# ---------- Subida masiva por chunks (Nube) ----------
+CHUNK_SIZE = 4 * 1024 * 1024  # 4 MB por petición
+UPLOAD_SESSIONS_DIR = os.path.join(settings.MEDIA_ROOT, "upload_sessions")
+UUID_RE = re.compile(r"^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$")
+CLIENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def _upload_session_dir(upload_id: str) -> str:
+    if not UUID_RE.fullmatch(upload_id or ""):
+        raise ValueError("Sesión de subida inválida")
+    return os.path.join(UPLOAD_SESSIONS_DIR, upload_id)
+
+
+def _load_upload_session(upload_id: str) -> dict:
+    session_dir = _upload_session_dir(upload_id)
+    meta_path = os.path.join(session_dir, "session.json")
+    if not os.path.isfile(meta_path):
+        raise FileNotFoundError("Sesión de subida no encontrada o expirada")
+    with open(meta_path, "r", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def _save_upload_session(session_dir: str, session: dict):
+    os.makedirs(session_dir, exist_ok=True)
+    with open(os.path.join(session_dir, "session.json"), "w", encoding="utf-8") as fh:
+        json.dump(session, fh)
+
+
+def _chunk_path(session_dir: str, client_id: str, index: int) -> str:
+    if not CLIENT_ID_RE.fullmatch(client_id or ""):
+        raise ValueError("Identificador de archivo inválido")
+    return os.path.join(session_dir, "chunks", client_id, f"{int(index):06d}.part")
+
+
+@csrf_exempt
+@require_POST
+def upload_init(request):
+    """Create a chunked upload session; returns 409 with per-item conflicts when unresolved."""
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return JsonResponse({"error": "Cuerpo JSON inválido"}, status=400)
+    parent_id = payload.get("parent")
+    if not parent_id:
+        return JsonResponse({"error": "La subida en Inicio está deshabilitada. Elige una carpeta destino."}, status=400)
+    parent = get_object_or_404(File, pk=parent_id, is_folder=True)
+    try:
+        parent_dir = _ensure_parent_dir(parent)
+    except Http404 as e:
+        return JsonResponse({"error": str(e)}, status=404)
+
+    items_in = payload.get("items") or []
+    if not isinstance(items_in, list) or not items_in:
+        return JsonResponse({"error": "No se recibió ningún archivo"}, status=400)
+    if len(items_in) > 500:
+        return JsonResponse({"error": "Máximo 500 archivos por lote"}, status=400)
+    actions = payload.get("actions") or {}
+    if not isinstance(actions, dict):
+        actions = {}
+
+    plan = []
+    seen_ids = set()
+    for entry in items_in:
+        if not isinstance(entry, dict):
+            continue
+        client_id = str(entry.get("client_id") or "")
+        if not CLIENT_ID_RE.fullmatch(client_id) or client_id in seen_ids:
+            return JsonResponse({"error": "Identificador de archivo inválido o repetido"}, status=400)
+        seen_ids.add(client_id)
+        name = _safe_filename(entry.get("name"))
+        if not name:
+            return JsonResponse({"error": f"Nombre de archivo inválido: {entry.get('name')}"}, status=400)
+        try:
+            size = max(0, int(entry.get("size") or 0))
+        except (TypeError, ValueError):
+            size = 0
+        parts = _upload_folder_parts(str(entry.get("path") or ""))
+        dest_dir = os.path.join(parent_dir, *parts)
+        dest_path = os.path.join(dest_dir, name)
+        if not _is_within_allowed(dest_path):
+            return JsonResponse({"error": "Ruta no permitida"}, status=403)
+        existing = None
+        if not parts:
+            existing = File.objects.filter(parent=parent, name=name, is_folder=False).first()
+        else:
+            existing = File.objects.filter(path=dest_path, is_folder=False).first()
+        conflict = os.path.exists(dest_path) or existing is not None
+        action = str(actions.get(client_id) or "").strip().lower()
+        if action and action not in {"overwrite", "rename", "skip"}:
+            return JsonResponse({"error": f"Acción inválida para {name}"}, status=400)
+        plan.append({
+            "client_id": client_id,
+            "name": name,
+            "parts": parts,
+            "display": "/".join(parts + [name]),
+            "dest_dir": dest_dir,
+            "dest_path": dest_path,
+            "size": size,
+            "existing": existing,
+            "conflict": conflict,
+            "action": action,
+            "chunks": max(1, (size + CHUNK_SIZE - 1) // CHUNK_SIZE),
+        })
+
+    unresolved = [p for p in plan if p["conflict"] and not p["action"]]
+    if unresolved:
+        conflicts = [{"client_id": p["client_id"], "name": p["name"], "display": p["display"]} for p in unresolved]
+        message = (f"Ya existe '{unresolved[0]['display']}'." if len(unresolved) == 1
+                   else f"Ya existen {len(unresolved)} archivos con el mismo nombre.")
+        return JsonResponse({"conflict": True, "message": message, "conflicts": conflicts}, status=409)
+
+    upload_id = str(uuid.uuid4())
+    session_dir = _upload_session_dir(upload_id)
+    session_items = []
+    reserved = set()
+    for p in plan:
+        final_name = p["name"]
+        if p["conflict"] and p["action"] == "rename":
+            base, ext = os.path.splitext(final_name)
+            n = 1
+            while (f"{final_name}".lower() in reserved or
+                   os.path.exists(os.path.join(p["dest_dir"], final_name)) or
+                   File.objects.filter(path=os.path.join(p["dest_dir"], final_name)).exists()):
+                final_name = f"{base} ({n}){ext}"
+                n += 1
+        reserved.add(f"{final_name}".lower())
+        session_items.append({
+            "client_id": p["client_id"],
+            "name": p["name"],
+            "final_name": final_name,
+            "parts": p["parts"],
+            "display": p["display"],
+            "dest_dir": p["dest_dir"],
+            "dest_path": os.path.join(p["dest_dir"], final_name),
+            "size": p["size"],
+            "chunks": p["chunks"],
+            "action": p["action"] if p["conflict"] else "",
+            "existing_id": p["existing"].id if p["existing"] and p["action"] != "rename" else None,
+            "status": "skip" if p["action"] == "skip" else "ready",
+        })
+    session = {"parent_id": parent.id, "chunk_size": CHUNK_SIZE, "items": session_items}
+    _save_upload_session(session_dir, session)
+    return JsonResponse({
+        "upload_id": upload_id,
+        "chunk_size": CHUNK_SIZE,
+        "items": [{"client_id": i["client_id"], "final_name": i["final_name"],
+                   "chunks": i["chunks"], "status": i["status"]} for i in session_items],
+    })
+
+
+@csrf_exempt
+@require_POST
+def upload_chunk(request):
+    """Store one chunk of a file in an active upload session."""
+    upload_id = request.POST.get("upload_id") or ""
+    client_id = request.POST.get("client_id") or ""
+    try:
+        session = _load_upload_session(upload_id)
+        session_dir = _upload_session_dir(upload_id)
+        chunk_path = _chunk_path(session_dir, client_id, request.POST.get("index"))
+    except (ValueError, FileNotFoundError) as e:
+        return JsonResponse({"error": str(e)}, status=400)
+    item = next((i for i in session["items"] if i["client_id"] == client_id and i["status"] == "ready"), None)
+    if not item:
+        return JsonResponse({"error": "Archivo no encontrado en la sesión"}, status=404)
+    try:
+        index = int(request.POST.get("index"))
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "Índice de chunk inválido"}, status=400)
+    if index < 0 or index >= item["chunks"]:
+        return JsonResponse({"error": "Índice de chunk fuera de rango"}, status=400)
+    chunk = request.FILES.get("file")
+    if not chunk:
+        return JsonResponse({"error": "Falta el chunk"}, status=400)
+    os.makedirs(os.path.dirname(chunk_path), exist_ok=True)
+    try:
+        with open(chunk_path, "wb+") as dest:
+            for block in chunk.chunks():
+                dest.write(block)
+    except OSError as e:
+        return JsonResponse({"error": f"No se pudo guardar el chunk: {e}"}, status=500)
+    return JsonResponse({"ok": True, "index": index})
+
+
+def _write_readonly_error(exc: OSError):
+    if isinstance(exc, PermissionError) or getattr(exc, "errno", None) == 30:
+        return "No hay permisos para escribir en la carpeta destino. Si usas Docker, monta la ruta sin ':ro'."
+    return f"No se pudo guardar el archivo en disco: {exc}"
+
+
+@csrf_exempt
+@require_POST
+def upload_complete(request):
+    """Assemble uploaded chunks into their final paths and update the DB."""
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return JsonResponse({"error": "Cuerpo JSON inválido"}, status=400)
+    upload_id = str(payload.get("upload_id") or "")
+    try:
+        session = _load_upload_session(upload_id)
+        session_dir = _upload_session_dir(upload_id)
+    except (ValueError, FileNotFoundError) as e:
+        return JsonResponse({"error": str(e)}, status=400)
+    parent = get_object_or_404(File, pk=session["parent_id"], is_folder=True)
+    results = []
+    skipped = []
+    try:
+        for item in session["items"]:
+            if item["status"] == "skip":
+                skipped.append(item["display"])
+                continue
+            missing = [i for i in range(item["chunks"])
+                       if not os.path.isfile(_chunk_path(session_dir, item["client_id"], i))]
+            if missing:
+                return JsonResponse({"error": f"Faltan chunks de '{item['display']}'"}, status=400)
+            target_folder, target_dir = _ensure_upload_subfolders(parent, item["parts"])
+            dest_path = os.path.join(target_dir, item["final_name"])
+            if not _is_within_allowed(dest_path):
+                return JsonResponse({"error": "Ruta no permitida"}, status=403)
+            existing = File.objects.filter(pk=item["existing_id"]).first() if item["existing_id"] else None
+            try:
+                with open(dest_path, "wb+") as dest:
+                    for idx in range(item["chunks"]):
+                        with open(_chunk_path(session_dir, item["client_id"], idx), "rb") as part:
+                            shutil.copyfileobj(part, dest)
+            except OSError as e:
+                return JsonResponse({"error": _write_readonly_error(e)}, status=403)
+            stat_size = os.path.getsize(dest_path)
+            stat_mtime = os.path.getmtime(dest_path)
+            old_size = existing.file_size if existing else 0
+            if existing:
+                existing.name = item["final_name"]
+                existing.path = dest_path
+                existing.file_size = stat_size
+                existing.last_modified = stat_mtime
+                existing.parent = target_folder
+                existing.server = target_folder.server
+                existing.save()
+                file_obj = existing
+            else:
+                file_obj = File.objects.create(
+                    server=target_folder.server, is_folder=False, name=item["final_name"],
+                    file_size=stat_size, last_modified=stat_mtime,
+                    path=dest_path, parent=target_folder,
+                )
+            _adjust_folder_sizes(target_folder, stat_size - old_size)
+            results.append({"id": file_obj.id, "name": item["display"] if item["parts"] else file_obj.name,
+                            "size": file_obj.file_size, "client_id": item["client_id"]})
+    finally:
+        shutil.rmtree(session_dir, ignore_errors=True)
+    return JsonResponse({"ok": True, "files": results, "count": len(results),
+                         "skipped": skipped, "parent": parent.id})
+
+
+@csrf_exempt
+@require_POST
+def upload_cancel(request):
+    """Discard an active chunked upload session."""
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+        upload_id = str(payload.get("upload_id") or "")
+        session_dir = _upload_session_dir(upload_id)
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        return JsonResponse({"error": "Sesión inválida"}, status=400)
+    shutil.rmtree(session_dir, ignore_errors=True)
+    return JsonResponse({"ok": True})
 
 
 @csrf_exempt

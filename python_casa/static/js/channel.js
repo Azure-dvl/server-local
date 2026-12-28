@@ -160,12 +160,6 @@
             html += railHtml('Todas las fotos', 'photo_library', 'rail-image', lib.images);
         } else if (tab === 'documents') {
             html += docGroupsHtml(lib.documents, 0);
-        } else if (tab === 'cloud') {
-            html += `<div class="channel-empty">
-                        La subida masiva por chunks y la cola en la nube se activan en la Fase 6.
-                        Mientras tanto puedes subir archivos y carpetas desde el
-                        <a href="${explorerUrl()}" class="inline-link">Explorador clásico</a>.
-                    </div>`;
         }
         root.innerHTML = html || `<div class="channel-empty">Todavía no hay contenido en este canal.</div>`;
     }
@@ -175,9 +169,20 @@
         document.querySelectorAll('.channel-nav-item[data-tab]').forEach(el => {
             el.classList.toggle('active', el.dataset.tab === state.tab);
         });
+        const cloud = document.getElementById('cloudView');
+        const hero = document.getElementById('channelHero');
+        const sections = document.getElementById('channelSections');
+        const isCloud = state.tab === 'cloud';
+        if (cloud) cloud.classList.toggle('visible', isCloud);
+        if (hero) hero.style.display = isCloud ? 'none' : '';
+        if (sections) sections.style.display = isCloud ? 'none' : '';
         document.getElementById('channelSidebar').classList.remove('open');
         if (global.location.hash !== '#' + state.tab) global.history.replaceState(null, '', '#' + state.tab);
-        renderSections();
+        if (isCloud && global.HomeUpload) {
+            global.HomeUpload.loadTargetFolders(document.getElementById('cloudTargetSelect'));
+        } else {
+            renderSections();
+        }
     }
 
     function rememberLast(item) {
@@ -217,6 +222,7 @@
                 global.location.href = explorerUrl(item.folder_id);
             }
         },
+        reloadLibrary: loadLibrary,
         setTab
     };
 
@@ -280,7 +286,7 @@
     }
 
     document.addEventListener('click', event => {
-        const nav = event.target.closest('.channel-nav-item[data-tab]');
+        const nav = event.target.closest('.channel-nav-item[data-tab], .channel-topbar-actions [data-tab]');
         if (nav && !nav.getAttribute('href').startsWith('/')) { event.preventDefault(); setTab(nav.dataset.tab); return; }
         const railMore = event.target.closest('[data-rail-tab]');
         if (railMore) { event.preventDefault(); setTab(railMore.dataset.railTab); }
