@@ -749,3 +749,41 @@
     .channel-editor-hint { display: none; }
 }
 
+
+/* ---------- Fase 7: navegación inferior móvil y pulido final ---------- */
+.channel-mobile-nav { display: none; }
+.channel-queue-panel { overflow-y: auto; }
+
+@media (max-width: 720px) {
+    :root { --mobile-nav-h: 56px; }
+    .channel-shell { padding-bottom: calc(var(--player-h) + var(--mobile-nav-h)); }
+    .channel-sidebar { bottom: calc(var(--player-h) + var(--mobile-nav-h)); }
+    .channel-mobile-nav {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        position: fixed;
+        left: 0; right: 0;
+        bottom: var(--player-h);
+        height: var(--mobile-nav-h);
+        z-index: 25;
+        background: rgba(15, 22, 34, 0.97);
+        border-top: 1px solid var(--border);
+    }
+    .channel-mobile-nav .channel-nav-item {
+        flex-direction: column;
+        gap: 2px;
+        padding: 6px 2px;
+        width: auto;
+        border-radius: 0;
+        font-size: 10px;
+        justify-content: center;
+    }
+    .channel-mobile-nav .channel-nav-item span:not(.material-icons):not(.nav-count) { display: block; }
+    .channel-mobile-nav .channel-nav-item .material-icons { font-size: 20px; }
+    .channel-search-wrap { flex: 1 1 auto; max-width: none; min-width: 0; }
+    .channel-topbar-actions { flex: 0 0 auto; }
+    .channel-queue-panel { bottom: calc(var(--mobile-nav-h) + 6px); width: 100vw; right: 0; border-radius: 14px 14px 0 0; }
+    .channel-player-reopen { bottom: calc(var(--player-h) + var(--mobile-nav-h) + 12px); }
+    .channel-hero-actions { flex-wrap: wrap; }
+    .channel-status { bottom: calc(var(--player-h) + var(--mobile-nav-h) + 12px); }
+}

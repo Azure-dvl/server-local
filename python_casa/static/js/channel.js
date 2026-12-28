@@ -1,4 +1,4 @@
-/* HomeServer Stream — Fase 2 + 3 + 4 + 5: rieles interactivos y navegación del canal */
+/* HomeServer Stream — Fase 2 + 3 + 4 + 5 + 7: rieles interactivos y navegación del canal */
 (function (global) {
     'use strict';
 
@@ -290,12 +290,18 @@
         if (nav && !nav.getAttribute('href').startsWith('/')) { event.preventDefault(); setTab(nav.dataset.tab); return; }
         const railMore = event.target.closest('[data-rail-tab]');
         if (railMore) { event.preventDefault(); setTab(railMore.dataset.railTab); }
+        if (!event.target.closest('.channel-search-wrap')) {
+            const box = document.getElementById('searchResults');
+            if (box) box.classList.remove('visible');
+        }
     });
 
     document.addEventListener('keydown', event => {
         if (event.key === 'Escape') {
             const box = document.getElementById('searchResults');
             if (box) box.classList.remove('visible');
+            const sidebar = document.getElementById('channelSidebar');
+            if (sidebar) sidebar.classList.remove('open');
         }
         if (event.key === ' ' && !/^(INPUT|TEXTAREA|BUTTON)$/.test(document.activeElement.tagName) &&
             !Galleries.isPhotoOpen() && !Galleries.isVideoOpen() && !Editor.isOpen()) {

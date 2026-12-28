@@ -5,11 +5,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>HomeServer · Canal</title>
-    <link rel="stylesheet" href="{% static 'css/tokens.css' %}?v=1">
-    <link rel="stylesheet" href="{% static 'css/channel.css' %}?v=4">
-    <link rel="stylesheet" href="{% static 'css/upload.css' %}?v=1">
+    <link rel="stylesheet" href="{% static 'css/tokens.css' %}?v=2">
+    <link rel="stylesheet" href="{% static 'css/channel.css' %}?v=5">
+    <link rel="stylesheet" href="{% static 'css/upload.css' %}?v=2">
 </head>
 <body>
+<a class="skip-link" href="#channelBody">Saltar al contenido</a>
 <div class="channel-shell">
     <!-- Sidebar de canales -->
     <aside class="channel-sidebar" id="channelSidebar">
@@ -62,7 +63,7 @@
             <div class="channel-search-wrap">
                 <span class="material-icons" aria-hidden="true">search</span>
                 <input type="search" id="channelSearch" class="channel-search"
-                       placeholder="Buscar música y videos por nombre..." autocomplete="off">
+                       placeholder="Buscar música y videos por nombre..." aria-label="Buscar música y videos" autocomplete="off">
                 <button type="button" class="channel-search-clear" id="searchClear" aria-label="Limpiar búsqueda">
                     <span class="material-icons">close</span>
                 </button>
@@ -106,7 +107,9 @@
                         <select id="cloudTargetSelect" class="cloud-select"></select>
                     </div>
                 </div>
-                <div class="cloud-dropzone" id="cloudDropzone" tabindex="0" role="button" aria-label="Soltar archivos o carpetas para subir">
+                <div class="cloud-dropzone" id="cloudDropzone" tabindex="0" role="button" aria-label="Soltar archivos o carpetas para subir"
+                     onclick="if(event.target.closest('button'))return;document.getElementById('cloudFileInput').click()"
+                     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('cloudFileInput').click();}">
                     <span class="material-icons cloud-drop-icon" aria-hidden="true">cloud_upload</span>
                     <strong>Suelta archivos o carpetas aquí</strong>
                     <small>Se mantienen las subcarpetas · bloques de 4 MB · hasta 500 archivos por lote</small>
@@ -269,13 +272,22 @@
     </div>
 </div>
 
-<div class="channel-status" id="channelStatus" role="status"></div>
+<!-- Navegación inferior móvil -->
+<nav class="channel-mobile-nav" aria-label="Canales móviles">
+    <a class="channel-nav-item active" href="#inicio" data-tab="inicio"><span class="material-icons" aria-hidden="true">home</span><span>Inicio</span></a>
+    <a class="channel-nav-item" href="#music" data-tab="music"><span class="material-icons" aria-hidden="true">music_note</span><span>Música</span></a>
+    <a class="channel-nav-item" href="#videos" data-tab="videos"><span class="material-icons" aria-hidden="true">movie</span><span>Videos</span></a>
+    <a class="channel-nav-item" href="#images" data-tab="images"><span class="material-icons" aria-hidden="true">photo_library</span><span>Fotos</span></a>
+    <a class="channel-nav-item" href="#cloud" data-tab="cloud"><span class="material-icons" aria-hidden="true">cloud_upload</span><span>Nube</span></a>
+</nav>
+
+<div class="channel-status" id="channelStatus" role="status" aria-live="polite"></div>
 
 <script src="{% static 'js/api.js' %}?v=2"></script>
-<script src="{% static 'js/player.js' %}?v=1"></script>
+<script src="{% static 'js/player.js' %}?v=2"></script>
 <script src="{% static 'js/galleries.js' %}?v=1"></script>
 <script src="{% static 'js/editor.js' %}?v=1"></script>
-<script src="{% static 'js/upload.js' %}?v=1"></script>
-<script src="{% static 'js/channel.js' %}?v=4"></script>
+<script src="{% static 'js/upload.js' %}?v=2"></script>
+<script src="{% static 'js/channel.js' %}?v=5"></script>
 </body>
 </html>

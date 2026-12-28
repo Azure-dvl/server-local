@@ -136,11 +136,17 @@
         const playIcon = el('playIcon') || (el('playBtn') && el('playBtn').querySelector('.material-icons'));
         if (playIcon) playIcon.textContent = a && !a.paused ? 'pause' : 'play_arrow';
         if (el('playBtn')) el('playBtn').setAttribute('aria-label', a && !a.paused ? 'Pausar' : 'Reproducir');
+        const chPlayBtn = document.getElementById('channelPlayBtn');
+        if (chPlayBtn) chPlayBtn.setAttribute('aria-label', a && !a.paused ? 'Pausar' : 'Reproducir');
         const shuffleBtn = document.getElementById('channelShuffleBtn');
-        if (shuffleBtn) shuffleBtn.classList.toggle('active', shuffle);
+        if (shuffleBtn) {
+            shuffleBtn.classList.toggle('active', shuffle);
+            shuffleBtn.setAttribute('aria-pressed', String(shuffle));
+        }
         const repeatBtn = document.getElementById('channelRepeatBtn');
         if (repeatBtn) {
             repeatBtn.classList.toggle('active', repeat !== 'off');
+            repeatBtn.setAttribute('aria-pressed', String(repeat !== 'off'));
             repeatBtn.title = repeat === 'off' ? 'Repetir: off' : (repeat === 'one' ? 'Repetir: una canción' : 'Repetir: lista');
             const icon = repeatBtn.querySelector('.material-icons');
             if (icon) icon.textContent = repeat === 'one' ? 'repeat_one' : 'repeat';
