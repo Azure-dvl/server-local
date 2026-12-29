@@ -46,6 +46,17 @@ a {
 a:hover {
     text-decoration: underline;
 }
+button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: none;
+    padding: 0;
+    margin: 0;
+    cursor: pointer;
+    -webkit-appearance: none;
+    appearance: none;
+}
 
 .page-shell {
     max-width: 1400px;
@@ -595,7 +606,10 @@ a:hover {
     .page-shell { padding: 12px; }
     .topbar { align-items: stretch; }
     .topbar-left, .topbar-right { width: 100%; }
-    .topbar-right .btn-primary { width: 100%; justify-content: center; }
+    .topbar-right .btn-primary,
+    .topbar-right .btn-secondary { flex: 1; justify-content: center; }
+    .topbar-right form { flex: 1; display: flex; }
+    .topbar-right form .btn-secondary { width: 100%; }
     .topbar-left .btn-secondary { flex: 1; justify-content: center; }
 
     /* Stack table rows into cards */

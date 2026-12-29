@@ -327,7 +327,9 @@
     opacity: 0;
     transition: opacity 0.18s;
     flex-wrap: nowrap;
+    z-index: 2;
 }
+.card-hover-actions > .card-action { flex-shrink: 0; }
 .media-card:hover .card-hover-actions,
 .media-card:focus-within .card-hover-actions { opacity: 1; }
 .card-action.round {
