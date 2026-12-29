@@ -112,12 +112,13 @@
         const lib = state.library || {};
         let featured = (lib.music && lib.music[0]) || (lib.videos && lib.videos[0]) ||
                        (lib.images && lib.images[0]) || (lib.documents && lib.documents[0] && lib.documents[0].items[0]);
+        let fromLastPlayed = false;
         try {
             const last = JSON.parse(localStorage.getItem('homeserver_last_played_v1') || 'null');
             if (last) {
                 const pool = [...(lib.music || []), ...(lib.videos || []), ...(lib.images || [])];
                 const match = pool.find(x => x.id === last.id && x.type === last.type);
-                if (match) featured = match;
+                if (match) { featured = match; fromLastPlayed = true; }
             }
         } catch (_) {}
         const hero = document.getElementById('channelHero');
@@ -132,7 +133,9 @@
             img.alt = '';
             hero.insertBefore(img, hero.firstChild);
         }
-        document.getElementById('heroBadge').textContent = featured ? `Destacado · ${Api.labelForType(featured.type)}` : 'HomeServer Stream';
+        document.getElementById('heroBadge').textContent = featured
+            ? (fromLastPlayed ? 'Última reproducción' : `Destacado · ${Api.labelForType(featured.type)}`)
+            : 'HomeServer Stream';
         document.getElementById('heroTitle').textContent = featured ? featured.name : 'Tu biblioteca, como un canal';
         document.getElementById('heroMeta').textContent = featured
             ? `Carpeta: ${featured.folder || 'Sin carpeta'} · ${Api.formatBytes(featured.size)}`
@@ -154,6 +157,36 @@
         return lib[{ music: 'music', video: 'videos', image: 'images' }[type]] || [];
     }
 
+    function isRecent(item, days) {
+        if (!item || item.mtime == null) return false;
+        const ageMs = Date.now() - (Number(item.mtime) * 1000);
+        return ageMs >= 0 && ageMs <= (days * 24 * 60 * 60 * 1000);
+    }
+    function recentItems(items, days = 7) {
+        return (items || []).filter(item => isRecent(item, days));
+    }
+
+    function groupedByFolderHtml(items, type) {
+        const groups = new Map();
+        (items || []).forEach(item => {
+            const key = item.folder_id || ('nofolder:' + (item.folder || ''));
+            if (!groups.has(key)) groups.set(key, { folder: item.folder || 'Sin carpeta', folder_id: item.folder_id || null, items: [] });
+            groups.get(key).items.push(item);
+        });
+        const list = Array.from(groups.values()).sort((a, b) => (a.folder || '').localeCompare(b.folder || '', 'es'));
+        if (!list.length) return '';
+        return `<div class="doc-groups">${list.map(group => `
+            <div class="doc-group">
+                <div class="doc-group-header">
+                    <span class="material-icons" aria-hidden="true">folder</span>
+                    <span>${Api.escapeHtml(group.folder)}</span>
+                    ${group.folder_id ? `<a class="doc-folder-link" href="${explorerUrl(group.folder_id)}" title="Abrir carpeta en el explorador">Explorar</a>` : ''}
+                    <span class="doc-count">${group.items.length} elemento(s)</span>
+                </div>
+                <div class="rail-scroll">${group.items.map(cardHtml).join('')}</div>
+            </div>`).join('')}</div>`;
+    }
+
     function renderSections() {
         const root = document.getElementById('channelSections');
         if (!root) return;
@@ -165,10 +198,14 @@
             const fullLib = state.fullLibrary || lib;
             const items = itemsOfType(fullLib, state.fullType);
             const title = TITLE_FOR_TYPE[state.fullType] || 'Contenido';
-            const backTab = TAB_FOR_TYPE[state.fullType] || 'inicio';
-            const body = state.fullType === 'document' && (fullLib.documents || []).length
-                ? docGroupsHtml(fullLib.documents, 0)
-                : `<div class="full-grid">${items.map(cardHtml).join('')}</div>`;
+            let body = '';
+            if (state.fullType === 'document' && (fullLib.documents || []).length) {
+                body = docGroupsHtml(fullLib.documents, 0);
+            } else if (state.fullType === 'video') {
+                body = groupedByFolderHtml(items, 'video');
+            } else {
+                body = `<div class="full-grid">${items.map(cardHtml).join('')}</div>`;
+            }
             root.innerHTML = `<section class="channel-full-view">
                 <div class="full-header">
                     <button type="button" class="ch-btn" onclick="ChannelUI.closeFullList()">
@@ -183,15 +220,19 @@
 
         let html = '';
         if (tab === 'inicio') {
-            html += railHtml('Música reciente', 'music_note', 'rail-music', lib.music, 'music');
-            html += railHtml('Videos recientes', 'movie', 'rail-video', lib.videos, 'video');
-            html += railHtml('Fotos recientes', 'photo_library', 'rail-image', lib.images, 'image');
+            html += railHtml('Música reciente', 'music_note', 'rail-music', recentItems(lib.music, 7), 'music');
+            html += railHtml('Videos recientes', 'movie', 'rail-video', recentItems(lib.videos, 7), 'video');
+            html += railHtml('Fotos recientes', 'photo_library', 'rail-image', recentItems(lib.images, 7), 'image');
             html += docGroupsHtml(lib.documents, 3);
+            if (!html) html = '<div class="channel-empty">No hay archivos agregados en los últimos 7 días.</div>';
         } else if (tab === 'music') {
+            html += railHtml('Últimos agregados (7 días)', 'schedule', 'rail-music', recentItems(lib.music, 7), 'music');
             html += railHtml('Toda la música', 'music_note', 'rail-music', lib.music, 'music');
         } else if (tab === 'videos') {
+            html += railHtml('Últimos agregados (7 días)', 'schedule', 'rail-video', recentItems(lib.videos, 7), 'video');
             html += railHtml('Todos los videos', 'movie', 'rail-video', lib.videos, 'video');
         } else if (tab === 'images') {
+            html += railHtml('Últimos agregados (7 días)', 'schedule', 'rail-image', recentItems(lib.images, 7), 'image');
             html += railHtml('Todas las fotos', 'photo_library', 'rail-image', lib.images, 'image');
         } else if (tab === 'documents') {
             html += docGroupsHtml(lib.documents, 0);

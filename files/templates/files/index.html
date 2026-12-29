@@ -35,15 +35,11 @@
                 <span>Canal</span>
             </a>
             {% if can_upload %}
-            <button type="button" class="btn-secondary" id="btnOpenCreateFolder">
-                <span class="material-icons" aria-hidden="true">create_new_folder</span>
-                <span>Nueva carpeta</span>
+            <button type="button" class="btn-primary" id="btnOpenCreate">
+                <span class="material-icons" aria-hidden="true">add</span>
+                <span>Nuevo</span>
             </button>
-            <button type="button" class="btn-secondary" id="btnOpenCreateText">
-                <span class="material-icons" aria-hidden="true">note_add</span>
-                <span>Nuevo .md/.txt</span>
-            </button>
-            <button type="button" class="btn-primary" id="btnOpenUpload">
+            <button type="button" class="btn-secondary" id="btnOpenUpload">
                 <span class="material-icons" aria-hidden="true">upload_file</span>
                 <span>Subir archivos</span>
             </button>
@@ -100,6 +96,31 @@
 </div>
 
 <!-- Modal crear archivo de texto -->
+<!-- Create choice modal -->
+<div id="createChoiceModal" class="modal-overlay" aria-hidden="true">
+    <div class="modal-card modal-small">
+        <div class="modal-header">
+            <h3><span class="material-icons" aria-hidden="true">add_circle</span> Crear nuevo</h3>
+            <button type="button" class="icon-btn close-modal-btn" onclick="closeModal('createChoiceModal')" aria-label="Cerrar">
+                <span class="material-icons" aria-hidden="true">close</span>
+            </button>
+        </div>
+        <div class="modal-body">
+            <p class="modal-help">¿Qué quieres crear en esta carpeta?</p>
+            <div class="create-choice-list">
+                <button type="button" class="create-choice-btn" id="btnChoiceFolder">
+                    <span class="material-icons" aria-hidden="true">create_new_folder</span>
+                    <span><strong>Nueva carpeta</strong><small>Organiza tus archivos</small></span>
+                </button>
+                <button type="button" class="create-choice-btn" id="btnChoiceText">
+                    <span class="material-icons" aria-hidden="true">note_add</span>
+                    <span><strong>Nuevo archivo .md / .txt</strong><small>Crear y editar texto</small></span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <div id="createTextModal" class="modal-overlay" aria-hidden="true">
     <div class="modal-card">
         <div class="modal-header">
@@ -375,14 +396,92 @@
         navigateToFiles(currentFilesUrl, false);
     }
 
+    // ---------- Menús de fila (3 puntos) ----------
+    function closeAllRowMenus(exceptMenu = null) {
+        document.querySelectorAll('.row-menu.open').forEach(menu => {
+            if (menu !== exceptMenu) menu.classList.remove('open', 'drop-up');
+        });
+    }
+    function toggleRowMenu(btn) {
+        const menu = btn.closest('.row-menu');
+        if (!menu) return;
+        const wasOpen = menu.classList.contains('open');
+        closeAllRowMenus();
+        if (wasOpen) return;
+        menu.classList.add('open');
+        menu.classList.remove('drop-up');
+        const dropdown = menu.querySelector('.row-menu-dropdown');
+        if (dropdown) {
+            const rect = dropdown.getBoundingClientRect();
+            const overflowBottom = rect.bottom - window.innerHeight;
+            if (overflowBottom > 8) menu.classList.add('drop-up');
+        }
+    }
+    document.addEventListener('click', function(event) {
+        if (!event.target.closest('.row-menu')) closeAllRowMenus();
+    });
+
     // ---------- Modal close handlers ----------
     function closeRenameModal() { closeModal('renameModal'); }
     function closeCreateTextModal() { closeModal('createTextModal'); }
     function closeCreateFolderModal() { closeModal('createFolderModal'); }
     function closeTransferModal() { closeModal('transferModal'); }
 
+    function openCreateTextModal() {
+        if (!currentFolderId()) { showStatus('Entra a una carpeta para crear un archivo.', 'error'); return; }
+        syncCurrentFolderInModals();
+        const form = document.getElementById('createTextForm');
+        if (form) form.reset();
+        openModal('createTextModal');
+    }
+    function openCreateFolderModal() {
+        if (!currentFolderId()) { showStatus('Entra a una carpeta para crear una subcarpeta.', 'error'); return; }
+        syncCurrentFolderInModals();
+        const input = document.getElementById('newFolderName');
+        if (input) input.value = '';
+        openModal('createFolderModal');
+        if (input) setTimeout(() => input.focus(), 50);
+    }
+    function openRenameModal(id, currentName) {
+        document.getElementById('renameItemId').value = id;
+        const input = document.getElementById('renameInput');
+        input.value = currentName || '';
+        openModal('renameModal');
+        setTimeout(() => { input.focus(); input.select(); }, 50);
+    }
+    async function openTransferModal(id, name, mode) {
+        document.getElementById('transferMode').value = mode;
+        document.getElementById('transferItemId').value = id;
+        document.getElementById('transferItemName').textContent = name || '';
+        document.getElementById('transferTitle').innerHTML = `<span class="material-icons" aria-hidden="true">${mode === 'move' ? 'drive_file_move' : 'file_copy'}</span> ${mode === 'move' ? 'Mover' : 'Copiar'}: ${escapeHtml(name || '')}`;
+        const select = document.getElementById('transferTarget');
+        select.innerHTML = '<option value="">Cargando carpetas...</option>';
+        openModal('transferModal');
+        try {
+            const resp = await fetch(`/files/folder-tree/?exclude=${encodeURIComponent(id)}`);
+            const data = await resp.json();
+            if (!resp.ok || data.error) throw new Error(data.error || 'No se pudieron cargar carpetas');
+            const folders = data.folders || [];
+            select.innerHTML = '<option value="">Selecciona una carpeta...</option>' + folders.map(f =>
+                `<option value="${f.id}">${escapeHtml(f.label)}</option>`
+            ).join('');
+            if (!folders.length) select.innerHTML = '<option value="">No hay carpetas disponibles</option>';
+        } catch (err) {
+            select.innerHTML = '<option value="">No se pudo cargar la lista</option>';
+            showStatus(err.message || 'Error cargando carpetas', 'error');
+        }
+    }
+    function applyPreviewLayout() {
+        if (window.HomeEditor && typeof window.HomeEditor.applyLayout === 'function') {
+            window.HomeEditor.applyLayout();
+        }
+    }
+    function escapeHtml(str) {
+        return String(str ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
     window.addEventListener('click', function(event) {
-        const overlays = ['uploadModal', 'renameModal', 'editorModal', 'createTextModal', 'createFolderModal', 'transferModal'];
+        const overlays = ['uploadModal', 'renameModal', 'editorModal', 'createTextModal', 'createFolderModal', 'transferModal', 'createChoiceModal'];
         overlays.forEach(id => {
             const modal = document.getElementById(id);
             if (event.target === modal) {
@@ -399,6 +498,7 @@
             closeCreateTextModal();
             closeCreateFolderModal();
             closeTransferModal();
+            closeModal('createChoiceModal');
             closeAllRowMenus();
         }
     });
@@ -435,15 +535,11 @@
                 </form>`;
             if (canUpload) {
                 right.innerHTML = `${channelHtml}
-                <button type="button" class="btn-secondary" id="btnOpenCreateFolder">
-                    <span class="material-icons" aria-hidden="true">create_new_folder</span>
-                    <span>Nueva carpeta</span>
+                <button type="button" class="btn-primary" id="btnOpenCreate">
+                    <span class="material-icons" aria-hidden="true">add</span>
+                    <span>Nuevo</span>
                 </button>
-                <button type="button" class="btn-secondary" id="btnOpenCreateText">
-                    <span class="material-icons" aria-hidden="true">note_add</span>
-                    <span>Nuevo .md/.txt</span>
-                </button>
-                <button type="button" class="btn-primary" id="btnOpenUpload">
+                <button type="button" class="btn-secondary" id="btnOpenUpload">
                     <span class="material-icons" aria-hidden="true">upload_file</span>
                     <span>Subir archivos</span>
                 </button>
@@ -514,22 +610,150 @@
 
     function wireTopbarButtons() {
         const uploadBtn = document.getElementById('btnOpenUpload');
-        const createTextBtn = document.getElementById('btnOpenCreateText');
-        const createFolderBtn = document.getElementById('btnOpenCreateFolder');
-        if (createFolderBtn) {
-            createFolderBtn.addEventListener('click', openCreateFolderModal);
-        }
+        const createBtn = document.getElementById('btnOpenCreate');
+        if (createBtn) createBtn.addEventListener('click', () => { openModal('createChoiceModal'); });
         if (uploadBtn) {
             uploadBtn.addEventListener('click', () => {
                 if (uploadForm) uploadForm.reset();
                 resetUploadInputs();
+                syncCurrentFolderInModals();
                 openModal('uploadModal');
             });
         }
-        if (createTextBtn) {
-            createTextBtn.addEventListener('click', openCreateTextModal);
+        const choiceFolder = document.getElementById('btnChoiceFolder');
+        const choiceText = document.getElementById('btnChoiceText');
+        if (choiceFolder) choiceFolder.addEventListener('click', () => { closeModal('createChoiceModal'); openCreateFolderModal(); });
+        if (choiceText) choiceText.addEventListener('click', () => { closeModal('createChoiceModal'); openCreateTextModal(); });
+    }
+
+    // ---------- Create text file ----------
+    const createTextForm = document.getElementById('createTextForm');
+    if (createTextForm) {
+        createTextForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const parent = currentFolderId();
+            const name = document.getElementById('newTextName').value.trim();
+            const ext = document.getElementById('newTextExt').value;
+            if (!parent) { showStatus('Entra a una carpeta para crear un archivo.', 'error'); return; }
+            if (!name) { showStatus('Escribe un nombre.', 'error'); return; }
+            try {
+                const resp = await fetch('/files/create-text/', {
+                    method: 'POST',
+                    headers: { 'X-CSRFToken': csrftoken, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ parent, name, ext })
+                });
+                const data = await resp.json().catch(() => ({}));
+                if (!resp.ok || data.error) throw new Error(data.error || 'No se pudo crear el archivo');
+                closeCreateTextModal();
+                showStatus(`Archivo ${data.name} creado.`, 'success');
+                refreshFiles();
+            } catch (err) {
+                showStatus(err.message || 'Error al crear archivo', 'error');
+            }
+        });
+    }
+
+    // ---------- Create folder ----------
+    const createFolderForm = document.getElementById('createFolderForm');
+    if (createFolderForm) {
+        createFolderForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const parent = currentFolderId();
+            const name = document.getElementById('newFolderName').value.trim();
+            if (!parent) { showStatus('Entra a una carpeta para crear una subcarpeta.', 'error'); return; }
+            if (!name) { showStatus('Escribe un nombre para la carpeta.', 'error'); return; }
+            try {
+                const resp = await fetch('/files/create-folder/', {
+                    method: 'POST',
+                    headers: { 'X-CSRFToken': csrftoken, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ parent, name })
+                });
+                const data = await resp.json().catch(() => ({}));
+                if (!resp.ok || data.error) throw new Error(data.error || 'No se pudo crear la carpeta');
+                closeCreateFolderModal();
+                showStatus(`Carpeta ${data.name} creada.`, 'success');
+                refreshFiles();
+            } catch (err) {
+                showStatus(err.message || 'Error al crear carpeta', 'error');
+            }
+        });
+    }
+
+    // ---------- Rename ----------
+    const renameForm = document.getElementById('renameForm');
+    if (renameForm) {
+        renameForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('renameItemId').value;
+            const name = document.getElementById('renameInput').value.trim();
+            if (!name) { showStatus('Escribe un nombre.', 'error'); return; }
+            try {
+                const resp = await fetch(`/files/item/${id}/rename/`, {
+                    method: 'POST',
+                    headers: { 'X-CSRFToken': csrftoken, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name })
+                });
+                const data = await resp.json().catch(() => ({}));
+                if (!resp.ok || data.error) throw new Error(data.error || 'No se pudo renombrar');
+                closeRenameModal();
+                showStatus('Elemento renombrado.', 'success');
+                refreshFiles();
+            } catch (err) {
+                showStatus(err.message || 'Error al renombrar', 'error');
+            }
+        });
+    }
+
+    // ---------- Move / Copy ----------
+    const transferForm = document.getElementById('transferForm');
+    if (transferForm) {
+        transferForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const mode = document.getElementById('transferMode').value;
+            const id = document.getElementById('transferItemId').value;
+            const target = document.getElementById('transferTarget').value;
+            const action = (transferForm.querySelector('input[name="transferAction"]:checked') || {}).value || '';
+            if (!target) { showStatus('Selecciona una carpeta destino.', 'error'); return; }
+            try {
+                const resp = await fetch(`/files/item/${id}/${mode}/`, {
+                    method: 'POST',
+                    headers: { 'X-CSRFToken': csrftoken, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ target, action })
+                });
+                const data = await resp.json().catch(() => ({}));
+                if (resp.status === 409 && data.conflict) throw new Error(data.error || 'Ya existe un elemento con ese nombre en destino.');
+                if (!resp.ok || data.error) throw new Error(data.error || 'No se pudo completar la operación');
+                closeTransferModal();
+                showStatus(mode === 'move' ? 'Elemento movido.' : 'Elemento copiado.', 'success');
+                refreshFiles();
+            } catch (err) {
+                showStatus(err.message || 'Error en la operación', 'error');
+            }
+        });
+    }
+
+    // ---------- Delete ----------
+    async function deleteItem(id, name, isFolder) {
+        const label = isFolder ? `la carpeta "${name}" y todo su contenido` : `"${name}"`;
+        if (!window.confirm(`¿Eliminar ${label}? Esta acción no se puede deshacer.`)) return;
+        try {
+            const resp = await fetch(`/files/item/${id}/delete/`, {
+                method: 'POST',
+                headers: { 'X-CSRFToken': csrftoken }
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || data.error) throw new Error(data.error || 'No se pudo eliminar');
+            showStatus('Elemento eliminado.', 'success');
+            refreshFiles();
+        } catch (err) {
+            showStatus(err.message || 'Error al eliminar', 'error');
         }
     }
+    window.deleteItem = deleteItem;
+    window.openRenameModal = openRenameModal;
+    window.openTransferModal = openTransferModal;
+    window.toggleRowMenu = toggleRowMenu;
+    window.closeAllRowMenus = closeAllRowMenus;
 
 </script>
 <div class="upload-queue-floating cloud-queue-panel" id="uploadQueuePanel">

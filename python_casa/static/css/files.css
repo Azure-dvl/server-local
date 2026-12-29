@@ -103,12 +103,13 @@ a:hover {
     text-decoration: none;
 }
 .btn-secondary {
-    background: #fff;
+    background: var(--surface-2);
     color: var(--text);
     border-color: var(--border);
 }
 .btn-secondary:hover {
-    background: #f8fafc;
+    background: var(--surface-3);
+    border-color: #3a4b62;
     text-decoration: none;
 }
 .btn-danger {
@@ -132,7 +133,7 @@ a:hover {
     justify-content: center;
 }
 .icon-btn:hover {
-    background: #f3f4f6;
+    background: var(--surface-3);
     color: var(--text);
 }
 
@@ -729,6 +730,17 @@ a:hover {
 .row-menu-dropdown button.danger { color: #b91c1c; }
 .row-menu-dropdown button.danger .material-icons { color: #b91c1c; }
 .row-menu-dropdown button.danger:hover { background: #fee2e2; }
+
+.create-choice-list { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.create-choice-btn {
+    display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px;
+    border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2);
+    color: var(--text); text-align: left; cursor: pointer;
+}
+.create-choice-btn:hover { background: var(--surface-3); border-color: var(--primary); }
+.create-choice-btn .material-icons { font-size: 28px; color: var(--primary); }
+.create-choice-btn strong { display: block; font-size: 14px; }
+.create-choice-btn small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
 
 .editor-layout.preview-only {
     grid-template-columns: 1fr;

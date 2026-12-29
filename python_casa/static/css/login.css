@@ -1,4 +1,11 @@
 /* Acceso al explorador · tema oscuro */
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    font-family: Inter, "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+    background: #0b0f17;
+    color: #e8eef7;
+}
 .login-page {
     min-height: 100vh;
     display: flex;
