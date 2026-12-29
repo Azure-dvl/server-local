@@ -109,17 +109,18 @@ La persistencia usa **SQLite** (`db.sqlite3`) y la interfaz se renderiza con pla
 - Límites de carga elevados:
   - `DATA_UPLOAD_MAX_MEMORY_SIZE = 19242880`
   - `DATA_UPLOAD_MAX_NUMBER_FIELDS = 19242880`
-- `LOGIN_URL = "/admin/login/"` (configurado, pero no hay flujo de login propio en la app).
+- `LOGIN_URL = "/files/login/"`, `LOGIN_REDIRECT_URL = "/files/"`, `LOGOUT_REDIRECT_URL = "/files/channel/"`.
+- `INDEX_USER` / `INDEX_PASSWORD` (por defecto `admin` / `homeserver2026`) para acceso al explorador.
 
 ## 4.2. URLs principales (`python_casa/urls.py`)
-- `/` → `IndexView` (`index.index`)
-- `/files/` → `files.urls` (UI)
+- `/` → `ChannelView` (`index.index`, canal de streaming por defecto)
+- `/files/` → `files.urls` (explorador protegido + APIs de biblioteca/stream)
 - `/api/files/` → `files.urls_api` (API JSON de indexación)
 - `/admin/` → Django Admin
+- `/static/<path>` → servido por `serve_static` (también con `DEBUG=False`)
 
-## 4.3. Vista de inicio (`python_casa/views.py`)
-- `IndexView.get()` renderiza `index/index.html`.
-- Landing simple con branding "HomeServer" y botón "Empezar a navegar" hacia `files.index`.
+## 4.3. Entrada principal
+- No hay landing de bienvenida: la raíz abre el canal. El explorador de archivos indexados requiere login (`/files/login/`).
 
 ---
 
@@ -264,58 +265,60 @@ Comando: `python manage.py load_files`
 
 ## 7. Frontend (plantillas y estilos)
 
-## 7.1. Plantilla de inicio (`python_casa/templates/index/index.html`)
-- Landing simple con branding "HomeServer" y enlace a `files.index`.
-- Usa `static/css/login.css`.
+## 7.1. Entrada principal (canal por defecto)
+- La URL raíz `/` (`name="index.index"`) muestra directamente el **canal de streaming** (`ChannelView` / `files/channel.html`); la página de bienvenida anterior se eliminó.
+- El explorador clásico de archivos indexados vive en `/files/` (`files.index`) y exige autenticación.
 
-## 7.2. Explorador (`files/templates/files/index.html` + `partial_list.html`)
-- Iconos de Material Icons servidos localmente desde `static/fonts/material-icons.woff2` (`@font-face` `'Material Icons Local'` y reglas base `.material-icons` en `files.css`), con fallback al CDN de Google Fonts; estilos responsivos en `static/css/files.css` (tablas adaptativas en móvil, botones tipo chip, modales, galerías y reproductor flotante). Las hojas se enlazan con `?v=4` para evitar caché obsoleta.
+### Acceso al explorador (`/files/login/`)
+- Login oscuro (`files/templates/files/login.html`, `static/css/login.css`, tokens compartidos) con usuario/contraseña y `next` seguro.
+- Credenciales por defecto en `.env` (`INDEX_USER`, `INDEX_PASSWORD`, ejemplo `admin` / `homeserver2026`); `files/apps.py` las **registra/sincroniza en base de datos** al ejecutar migraciones (`post_migrate`, `User` de Django).
+- `explorer_logout` (`POST /files/logout/`) cierra sesión y vuelve al canal.
+
+## 7.2. Explorador (`files/templates/files/index.html` + `partial_list.html`) — modo gestión
+- **Tema oscuro** alineado con el canal (`static/css/files.css` con tokens oscuros y overrides), Material Icons locales con fallback CDN, responsive móvil. Carga `api.js`, `editor.js`, `upload.js` y `upload.css`.
+- El explorador queda enfocado a **gestión** (sin reproductor, sin música y sin galerías): solo crear `.md`/`.txt`, crear carpetas y subir archivos/carpetas.
 - `index.html` contiene:
-  - Barra superior (`Inicio`, `Atrás/Volver`, botón **Videos** con icono `movie` si la carpeta tiene videos, botón **Galería** si la carpeta tiene imágenes, y botones `Nueva carpeta`, `Nuevo .md/.txt`, `Subir archivos` solo dentro de carpetas).
+  - Barra superior (`Inicio`, `Atrás/Volver`, `Canal`, botones `Nueva carpeta` / `Nuevo .md/.txt` / `Subir archivos` solo dentro de carpetas, y formulario **Salir** por POST). La barra se reconstruye en navegación AJAX (`setTopbarForContext`) preservando el logout.
   - `<div id="filesContent">` que incluye `partial_list.html`.
-  - Modales persistentes: subida (**varios archivos** o **una carpeta completa** con `webkitdirectory`, preservando subcarpetas; barra de progreso, porcentaje, velocidad y ETA vía XHR; confirmación de conflicto), creación de texto, creación de carpeta, mover/copiar (selector de destino + estrategia de conflicto), editor `.md`/`.txt` (abre primero en **vista previa** y permite pasar a **Editar** con el botón del encabezado; renderizador Markdown ligero en JS), renombrar, eliminar, reproductor de video (`<video>` sobre `/files/stream/<id>/`), **visor de galería** de imágenes (`#galleryModal`) y **visor de galería de videos** (`#videoGalleryModal`, con reproductor `<video>`, anterior/siguiente, contador, lista de miniaturas con icono `movie`, flechas del teclado y cierre con Escape).
-  - **Reproductor de música flotante** (`#musicPlayer`) en segundo plano.
+  - Modales persistentes: subida (**varios archivos** o **una carpeta completa** con `webkitdirectory`, preservando subcarpetas), creación de texto, creación de carpeta, mover/copiar (selector de destino + estrategia de conflicto), editor `.md`/`.txt` (abre en **vista previa** y permite pasar a **Editar**; guardado manual, sin autoguardado), renombrar.
+  - Panel flotante de cola de subidas (`#uploadQueuePanel`) y overlay de arrastre (`#cloudDropOverlay`).
 - `partial_list.html` contiene:
-  - `<div id="filesContext" data-has-current="..." data-parent-id="..." data-current-id="..." data-current-name="..." data-has-images="..." data-has-videos="...">` usado para reconstruir la barra superior, el botón "Atrás" y para sincronizar la carpeta destino de los modales (`syncCurrentFolderInModals`, `currentFolderId`) tras navegación AJAX.
-  - Breadcrumbs, indicador de carpeta actual, `#statusMessage` y tablas de carpetas y archivos.
-  - Las acciones **Renombrar, Mover, Copiar y Borrar** están agrupadas en un menú de 3 puntos (`more_vert`) por fila, tanto en carpetas como en archivos.
+  - `<div id="filesContext" data-has-current="..." data-parent-id="..." data-current-id="..." data-current-name="...">` usado para reconstruir la barra superior y sincronizar la carpeta destino (`syncCurrentFolderInModals`, `currentFolderId`) tras navegación AJAX.
+  - Breadcrumbs, indicador de carpeta actual, `#statusMessage` (`aria-live`) y tablas de carpetas y archivos.
+  - Las acciones **Renombrar, Mover, Copiar y Borrar** están agrupadas en un menú de 3 puntos (`more_vert`) por fila.
   - En carpetas: entrar al hacer clic en el nombre, descargar ZIP y menú de 3 puntos.
-  - En archivos: icono según tipo (`movie`, `audiotrack`, `image`, `article`, `insert_drive_file`); al hacer clic en el **nombre** se abre la galería de videos en ese video, la galería de imágenes en esa imagen, se reproduce música o se abre la vista previa de `.md`/`.txt` respectivamente. También hay chips de acción (**Añadir** a cola para audio, **Descargar**) y el menú de 3 puntos.
-  - Las operaciones de gestión refrescan el listado por AJAX (`refreshFiles()`), sin recargar la página ni interrumpir la música.
+  - En archivos: al hacer clic en `.md`/`.txt` se abre la vista previa/editor; el resto se muestra como archivo (sin reproducción/galería). Hay chip **Descargar** y menú de 3 puntos.
+  - Las operaciones refrescan el listado por AJAX (`refreshFiles()`), sin recargar la página.
 
-### Navegación AJAX y reproductor flotante
-- `navigateToFiles(url)` obtiene `partial_list.html` con `X-Requested-With: XMLHttpRequest`, reemplaza `#filesContent`, actualiza la barra superior, sincroniza los formularios persistentes de subida/creación con la carpeta actual (`setTopbarForContext` → `syncCurrentFolderInModals`) y usa `history.pushState`/`popstate`. Intercepta `a.item-link`, `.breadcrumbs a` y `.btn-back-nav` para no recargar la página. Los formularios `#uploadForm`, `#createTextForm` y `#createFolderForm` están siempre en el DOM y envían `parent` desde `currentFolderId()`, de modo que funcionan tanto en carga inicial como tras navegar por AJAX. Cierra video y galerías al navegar.
-- El reproductor flotante se mantiene visible y reproduciendo mientras se navega por carpetas; su lógica está en `static/js/player.js` (compartida con el canal, ver §7.2.1):
-  - `<audio id="musicAudio">` con controles anterior / play-pausa / siguiente, barra de progreso (seek), tiempo, botón de lista y cerrar.
-  - Funciones globales: `playAudioNow`, `addAudioToQueue`, `playFolderAudio`, `musicLoadIndex`, `musicToggle`, `musicNext`, `musicPrev`, `removeFromPlaylist`, `clearPlaylist`, `togglePlaylistPanel`, `closeMusicPlayer`.
-  - Lista de reproducción persistida en `localStorage` (`homeserver_playlist_v1`).
-  - Al abrir un video (`openVideoModal`, `openVideoGalleryModal` o `openCurrentVideoGalleryAt`), se **pausa automáticamente** la música; no se reanuda sola al cerrar el video.
-  - CSS de `.music-player` y `.playlist-panel` en `files.css`, con adaptación a pantallas `<=720px`.
+### Navegación AJAX y subida por chunks en explorador
+- `navigateToFiles(url)` obtiene `partial_list.html` con `X-Requested-With: XMLHttpRequest`, reemplaza `#filesContent`, actualiza la barra superior, sincroniza formularios persistentes y usa `history.pushState`/`popstate`. Los formularios `#uploadForm`, `#createTextForm` y `#createFolderForm` envían `parent` desde `currentFolderId()`.
+- La subida del explorador usa **chunks de 4 MB** (`window.HomeUpload.enqueue`) contra `/files/upload-init/`, `/files/upload-chunk/`, `/files/upload-complete/`, `/files/upload-cancel/`, con cola, progreso/ETA, soporte de múltiples archivos y carpetas (`webkitdirectory`), **arrastre global recursivo** (`HomeUpload.attachGlobalDrop`) y **conflictos por archivo** (Sobrescribir / Renombrar / Omitir). Al completar refresca la carpeta actual por AJAX. El endpoint multipart clásico `upload_file` se mantiene por compatibilidad.
 
-## 7.2.1. Canal de streaming (`files/templates/files/channel.html`) — Fase 0 + 1, 2 + 3, 4 + 5
-- Convive con el explorador clásico: `index.html` incorpora el botón **«Vista canal»** en la barra superior (también tras navegación AJAX vía `setTopbarForContext`), y el canal enlaza de vuelta al **Explorador clásico**.
-- **Tema oscuro único** definido en `static/css/tokens.css` (`--bg`, `--surface`, acentos por tipo `--music`, `--video`, `--image`, `--doc`, `--cloud`) con Material Icons locales. Layout en `static/css/channel.css`: sidebar de canales, topbar con buscador, hero con portada difuminada, rieles horizontales de cards, visores modales y barra inferior del reproductor global. Responsive (`<=1024px` sidebar colapsada, `<=720px` drawer y barra compacta).
+## 7.2.1. Canal de streaming (`files/templates/files/channel.html`) — vista por defecto
+- **Entrada por defecto** (`/`): el canal es la pantalla principal. Convive con el explorador clásico protegido (`/files/`).
+- **Tema oscuro único** definido en `static/css/tokens.css` (`--bg`, `--surface`, acentos por tipo `--music`, `--video`, `--image`, `--doc`) con Material Icons locales. Layout en `static/css/channel.css`: sidebar de canales, topbar con buscador, hero con portada difuminada, rieles horizontales de cards, visores modales y barra inferior del reproductor global.
 - `static/js/api.js`: `fetchJSON`, `escapeHtml`, `formatBytes`, `iconForType`, `labelForType`, `showStatus`, CSRF.
-- `static/js/player.js`: **reproductor global compartido** por el canal y el explorador clásico (misma lista en `localStorage` `homeserver_playlist_v1`). En el canal se muestra como barra inferior fija (`#channelPlayerBar`) con portada, título/carpeta, anterior/play/siguiente, aleatorio, repetir (off/toda/una), seek + tiempos, volumen, panel de lista (`#channelQueuePanel`) y botón para ocultar/reabrir; en el explorador clásico conserva el reproductor flotante `#musicPlayer` y expone las mismas funciones globales (`playAudioNow`, `addAudioToQueue`, `playFolderAudio`, `musicToggle`, etc.). Pausa automática de la música al abrir un video o la galería de videos, sin reanudación automática.
-- `static/js/galleries.js`: **galerías unificadas** de fotos y videos para ambos modos. Usa `/files/folder-images/<id>/` y `/files/folder-videos/<id>/` (o el catálogo ya cargado en el canal), con miniaturas, anterior/siguiente, flechas, `Esc`, clic en el fondo, **presentación automática de fotos** (`#gallerySlideshowBtn` / `#channelSlideshowBtn`) y pausa automática de la música al abrir videos. Expone `window.HomeGalleries` y aliases para los manejadores inline del explorador clásico.
-- `static/js/editor.js`: **editor de `.md` y `.txt` compartido**, en modal para el explorador clásico (`#editorModal`) y en **drawer lateral** para el canal (`#channelEditorDrawer`). Abre en vista previa (`Vista previa / Editar`), renderizador Markdown ligero, barra de formato en el canal, envío a `/files/item/<id>/content/` y `/files/item/<id>/save/` con CSRF, indicador de estado y **guardado manual exclusivamente (`Ctrl/Cmd+S`), sin autoguardado**; avisa si se cierra con cambios sin guardar. Expone `window.HomeEditor` y aliases clásicos.
-- `static/js/channel.js`: carga `/files/library/`, renderiza hero (destacado o último reproducido guardado en `homeserver_last_played_v1`) + rieles por canal (`#inicio`, `#music`, `#videos`, `#images`, `#documents`), contadores en el sidebar y **buscador de música y video** (`/files/search/?q=&type=media`, debounce 220 ms, atajo `/`, `Esc` cierra). Cards interactivas con acciones al pasar el cursor: reproducir/encolar música, abrir visor de video/foto (delegado a `HomeGalleries`) o **abrir el documento en el drawer** (`HomeEditor`). Los resultados de búsqueda reproducen música o abren el video directamente. Los documentos se muestran **agrupados por carpeta** para saber su ubicación, con enlace «Explorar» a la carpeta. La pestaña `#cloud` muestra la vista de subida masiva.
-- `static/js/upload.js` + canal **Nube / Subidas** (`#cloudView`): **subida masiva por chunks de 4 MB** con sesiones temporales en `MEDIA_ROOT/upload_sessions/<uuid>/` (`session.json` + `chunks/<client_id>/NNNNNN.part`). Recorrido **recursivo de carpetas arrastradas** (`DataTransferItem.webkitGetAsEntry`), selectores de archivos y carpeta (`webkitdirectory`), selector de **carpeta destino** cargado desde `/files/folder-tree/` (se recuerda en `localStorage` `homeserver_upload_target_v1`), cola con estados (en cola / subiendo / conflicto / completado / error), progreso global y por archivo con velocidad y ETA, cancelación y reintento. Los **conflictos se resuelven archivo por archivo** (`Sobrescribir` / `Renombrar` / `Omitir`) re-iniciando la sesión con `actions` por `client_id`, sin bloquear el resto del lote. También hay **arrastre global** con overlay en el canal y en el explorador clásico (destino = carpeta actual; el formulario multipart `#uploadForm` clásico permanece intacto). Al completar, actualiza BD y tamaños de carpetas y refresca la biblioteca/carpeta sin cortar la música.
-- Decisiones del usuario para el diseño completo: **mantener ambos modos**, **solo oscuro**, **subida por chunks**, **sin autoguardado** en el editor, **agrupar música/video/foto por tipo** y **documentos por carpeta**, y **buscador específico de video y música**.
+- `static/js/player.js`: **reproductor global de música** del canal (lista en `localStorage` `homeserver_playlist_v1`), barra inferior fija (`#channelPlayerBar`) con portada, título/carpeta, anterior/play/siguiente, aleatorio, repetir (off/toda/una), seek + tiempos, volumen, panel de lista (`#channelQueuePanel`) y botón para ocultar/reabrir. Pausa automática de la música al abrir un video o la galería de videos, sin reanudación automática.
+- `static/js/galleries.js`: **galerías unificadas** de fotos y videos para el canal. Usa `/files/folder-images/<id>/` y `/files/folder-videos/<id>/` (o el catálogo ya cargado), con miniaturas, anterior/siguiente, flechas, `Esc`, clic en el fondo, **presentación automática de fotos** y pausa automática de la música al abrir videos. Al terminar un video, pasa automáticamente al siguiente (estilo YouTube) cuando hay cola/lista abierta.
+- `static/js/editor.js`: **editor de `.md` y `.txt` compartido** (modal en explorador, **drawer lateral** en canal). Abre en vista previa (`Vista previa / Editar`), renderizador Markdown ligero, barra de formato en el canal, envío a `/files/item/<id>/content/` y `/files/item/<id>/save/` con CSRF, indicador de estado y **guardado manual exclusivamente (`Ctrl/Cmd+S`), sin autoguardado**; avisa si se cierra con cambios sin guardar.
+- `static/js/channel.js`: carga `/files/library/`, renderiza hero (destacado o último reproducido guardado en `homeserver_last_played_v1`) + rieles por canal (`#inicio`, `#music`, `#videos`, `#images`, `#documents`), contadores en el sidebar y **buscador de música y video** (`/files/search/?q=&type=media`, debounce 220 ms, atajo `/`, `Esc` cierra). Los resultados de búsqueda reproducen música o **abren el video directamente** (aunque no esté en el adelanto cargado).
+- **«Ver todo»** imprime la **lista completa** del tipo en una vista de grilla/listado (consulta `/files/library/?limit=200`), con botón «Volver».
+- **Cola de videos tipo YouTube** (`localStorage` `homeserver_video_queue_v1`): botón **«Añadir a la cola de videos»** en tarjetas y resultados de búsqueda, panel de cola (reproducir desde ítem, quitar, vaciar), reproducción en orden al terminar cada video.
+- Los documentos se muestran **agrupados por carpeta** para saber su ubicación, con enlace «Explorar» a la carpeta.
+- **Sin subida en el canal**: la subida/gestión de archivos se hace solo en el explorador protegido; el canal consume la biblioteca indexada.
 
-## 7.2.2. Pulido final y accesibilidad (Fase 7)
-- **Responsive móvil**: en `<=720px` se añade navegación inferior fija (`.channel-mobile-nav`: Inicio, Música, Videos, Fotos, Nube) por encima de la barra del reproductor, con `padding-bottom` compensado en `.channel-shell`; la barra de cola, el botón de reabrir reproductor y el aviso de estado se repositionan sobre la navegación inferior. El buscador ocupa todo el ancho disponible sin desbordar.
-- **Accesibilidad**: enlace «Saltar al contenido» (`.skip-link`), `:focus-visible` global en `tokens.css`, `aria-live="polite"` en `#channelStatus` y `#statusMessage`, `aria-label` en el buscador y en los botones play, `aria-pressed` en aleatorio y repetir, soporte de teclado (`Enter`/`Espacio`) en la dropzone de la nube, cierre de resultados de búsqueda al hacer clic fuera o pulsar `Esc` (que también cierra el sidebar móvil), y respeto a `prefers-reduced-motion`.
-- **Estilos y caché**: barras de desplazamiento coherentes con el tema oscuro, coalescencia de versiones `?v=` en CSS/JS modificados (`tokens.css?v=2`, `channel.css?v=5`, `upload.css?v=2`, `player.js?v=2`, `upload.js?v=2`, `channel.js?v=5`).
-- Con esta fase quedan **completadas las 7 fases** del plan «HomeServer Stream»: ambos modos conviven, tema oscuro único, búsqueda de música/video, documentos por carpeta, reproductor global persistente, galerías unificadas, editor manual sin autoguardado y subida masiva por chunks con conflictos por archivo.
+## 7.2.2. Pulido final y accesibilidad (Fase 7 + ajustes)
+- **Responsive móvil**: en `<=720px` navegación inferior fija (`.channel-mobile-nav`: Inicio, Música, Videos, Fotos, Docs) por encima de la barra del reproductor; el sidebar se convierte en drawer deslizable ancho (con etiquetas visibles), la barra de cola, el botón de reabrir reproductor y el aviso de estado se repositionan, el buscador ocupa todo el ancho, las colas/modales y el drawer del editor se ajustan al viewport y las grillas de «Ver todo» pasan a 2 columnas. Las acciones de tarjeta se muestran siempre en pantallas táctiles (`hover: none`).
+- **Accesibilidad**: enlace «Saltar al contenido» (`.skip-link`), `:focus-visible` global en `tokens.css`, `aria-live="polite"` en `#channelStatus` y `#statusMessage`, `aria-label` en el buscador y en los botones play, `aria-pressed` en aleatorio y repetir, cierre de resultados al hacer clic fuera o `Esc` (también cierra sidebar móvil y cola de videos), y respeto a `prefers-reduced-motion`.
+- **Ajustes de producto aplicados**: canal por defecto (`/`) sin bienvenida; explorador protegido por usuario/contraseña definido en `.env` y registrado en DB; explorador en tema oscuro y limitado a gestión (crear `.md/.txt`, crear carpetas, subir por chunks múltiple/carpeta con conflictos por archivo), sin reproductor/galería/música; canal sin subida; «Ver todo» imprime lista completa; buscador abre video correcto; cola de videos con reproducción continua.
 
 ## 7.3. Estáticos disponibles
-- `python_casa/static/css/files.css` (explorador, modales, galería y reproductor flotante)
-- `python_casa/static/css/tokens.css` y `python_casa/static/css/channel.css` (canal de streaming, tema oscuro, drawer del editor)
-- `python_casa/static/css/upload.css` (vista Nube, cola de transferencias y overlay de arrastre; compartido por ambos modos)
-- `python_casa/static/js/api.js`, `python_casa/static/js/player.js`, `python_casa/static/js/galleries.js`, `python_casa/static/js/editor.js`, `python_casa/static/js/upload.js` y `python_casa/static/js/channel.js` (canal, reproductor, galerías, editor y subida por chunks compartidos)
+- `python_casa/static/css/files.css` (explorador oscuro: tablas, modales, editor y overrides)
+- `python_casa/static/css/tokens.css` y `python_casa/static/css/channel.css` (canal de streaming, tema oscuro, drawer del editor, cola de videos, móvil)
+- `python_casa/static/css/upload.css` (cola de transferencias y overlay de arrastre; usado por el explorador para subida por chunks)
+- `python_casa/static/js/api.js`, `python_casa/static/js/player.js`, `python_casa/static/js/galleries.js`, `python_casa/static/js/editor.js`, `python_casa/static/js/upload.js` y `python_casa/static/js/channel.js` (canal: reproductor/galerías/editor/cola de videos; explorador: editor/subida por chunks)
 - `python_casa/static/fonts/material-icons.woff2` (fuente de iconos local)
-- `python_casa/static/css/login.css`
+- `python_casa/static/css/login.css` (login oscuro del explorador)
 - `python_casa/static/css/catalogos.css` (sin uso actual)
 - `python_casa/static/css/users.css` (sin uso actual)
 - `python_casa/static/images/placeholder.jpeg`

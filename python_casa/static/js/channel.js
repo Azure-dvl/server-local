@@ -1,4 +1,4 @@
-/* HomeServer Stream — Fase 2 + 3 + 4 + 5 + 7: rieles interactivos y navegación del canal */
+/* HomeServer Stream — rieles interactivos, vista completa, búsqueda y colas */
 (function (global) {
     'use strict';
 
@@ -6,11 +6,15 @@
     const Player = global.HomePlayer;
     const Galleries = global.HomeGalleries;
     const Editor = global.HomeEditor;
+    const VIDEO_QUEUE_KEY = 'homeserver_video_queue_v1';
     const state = {
         tab: 'inicio',
         library: null,
+        fullLibrary: null,
+        fullType: null,
         itemIndex: new Map(),
-        searchTimer: null
+        searchTimer: null,
+        videoQueue: []
     };
 
     function explorerUrl(folderId) {
@@ -37,9 +41,12 @@
         const cover = item.type === 'image'
             ? `<img src="${item.url}" alt="${Api.escapeHtml(item.name)}" loading="lazy">`
             : `<span class="material-icons" aria-hidden="true">${Api.iconForType(item.type)}</span>`;
-        const queueBtn = item.type === 'music'
-            ? `<button type="button" class="card-action round" onclick="event.stopPropagation(); ChannelUI.queueMusic(${item.id})" title="Añadir a la lista"><span class="material-icons">queue_music</span></button>`
-            : '';
+        let queueBtn = '';
+        if (item.type === 'music') {
+            queueBtn = `<button type="button" class="card-action round" onclick="event.stopPropagation(); ChannelUI.queueMusic(${item.id})" title="Añadir a la lista de música"><span class="material-icons">queue_music</span></button>`;
+        } else if (item.type === 'video') {
+            queueBtn = `<button type="button" class="card-action round" onclick="event.stopPropagation(); ChannelUI.queueVideo(${item.id})" title="Añadir a la cola de videos"><span class="material-icons">queue_playlist</span></button>`;
+        }
         return `<article class="media-card" data-card-type="${Api.escapeHtml(item.type)}" data-item-id="${item.id}" tabindex="0" role="button"
                     onclick="${primaryAction(item)}"
                     title="${primaryLabel(item)}: ${Api.escapeHtml(item.name)}">
@@ -62,14 +69,14 @@
     }
 
     const TAB_FOR_TYPE = { music: 'music', video: 'videos', image: 'images', document: 'documents' };
+    const TITLE_FOR_TYPE = { music: 'Música', video: 'Videos', image: 'Fotos', document: 'Documentos' };
 
-    function railHtml(title, icon, cssClass, items) {
+    function railHtml(title, icon, cssClass, items, fullType) {
         if (!items || !items.length) return '';
-        const tab = TAB_FOR_TYPE[items[0].type] || 'inicio';
         return `<section class="channel-rail">
                     <div class="rail-header">
                         <h2 class="rail-title ${cssClass}"><span class="material-icons" aria-hidden="true">${icon}</span>${title}</h2>
-                        <a class="rail-more" href="#${tab}" data-rail-tab="${tab}">Ver todo →</a>
+                        <button type="button" class="rail-more" data-rail-full="${fullType}">Ver todo →</button>
                     </div>
                     <div class="rail-scroll">${items.map(cardHtml).join('')}</div>
                 </section>`;
@@ -81,6 +88,7 @@
         return `<section class="channel-rail">
                     <div class="rail-header">
                         <h2 class="rail-title rail-document"><span class="material-icons" aria-hidden="true">description</span>Documentos por carpeta</h2>
+                        ${limitGroups ? '<button type="button" class="rail-more" data-rail-full="document">Ver todo →</button>' : ''}
                     </div>
                     <div class="doc-groups">${visible.map(group => `
                         <div class="doc-group">
@@ -140,53 +148,132 @@
         }
     }
 
+    function itemsOfType(lib, type) {
+        if (!lib) return [];
+        if (type === 'document') return (lib.documents || []).flatMap(group => group.items || []);
+        return lib[{ music: 'music', video: 'videos', image: 'images' }[type]] || [];
+    }
+
     function renderSections() {
         const root = document.getElementById('channelSections');
         if (!root) return;
         const lib = state.library;
         if (!lib) { root.innerHTML = '<div class="channel-empty">Cargando biblioteca...</div>'; return; }
         const tab = state.tab;
+
+        if (state.fullType) {
+            const fullLib = state.fullLibrary || lib;
+            const items = itemsOfType(fullLib, state.fullType);
+            const title = TITLE_FOR_TYPE[state.fullType] || 'Contenido';
+            const backTab = TAB_FOR_TYPE[state.fullType] || 'inicio';
+            const body = state.fullType === 'document' && (fullLib.documents || []).length
+                ? docGroupsHtml(fullLib.documents, 0)
+                : `<div class="full-grid">${items.map(cardHtml).join('')}</div>`;
+            root.innerHTML = `<section class="channel-full-view">
+                <div class="full-header">
+                    <button type="button" class="ch-btn" onclick="ChannelUI.closeFullList()">
+                        <span class="material-icons" aria-hidden="true">arrow_back</span><span>Volver</span>
+                    </button>
+                    <h2>${Api.escapeHtml(title)} · ${items.length} elemento(s)</h2>
+                </div>
+                ${body || '<div class="channel-empty">No hay elementos de este tipo.</div>'}
+            </section>`;
+            return;
+        }
+
         let html = '';
         if (tab === 'inicio') {
-            html += railHtml('Música reciente', 'music_note', 'rail-music', lib.music);
-            html += railHtml('Videos recientes', 'movie', 'rail-video', lib.videos);
-            html += railHtml('Fotos recientes', 'photo_library', 'rail-image', lib.images);
+            html += railHtml('Música reciente', 'music_note', 'rail-music', lib.music, 'music');
+            html += railHtml('Videos recientes', 'movie', 'rail-video', lib.videos, 'video');
+            html += railHtml('Fotos recientes', 'photo_library', 'rail-image', lib.images, 'image');
             html += docGroupsHtml(lib.documents, 3);
         } else if (tab === 'music') {
-            html += railHtml('Toda la música', 'music_note', 'rail-music', lib.music);
+            html += railHtml('Toda la música', 'music_note', 'rail-music', lib.music, 'music');
         } else if (tab === 'videos') {
-            html += railHtml('Todos los videos', 'movie', 'rail-video', lib.videos);
+            html += railHtml('Todos los videos', 'movie', 'rail-video', lib.videos, 'video');
         } else if (tab === 'images') {
-            html += railHtml('Todas las fotos', 'photo_library', 'rail-image', lib.images);
+            html += railHtml('Todas las fotos', 'photo_library', 'rail-image', lib.images, 'image');
         } else if (tab === 'documents') {
             html += docGroupsHtml(lib.documents, 0);
         }
         root.innerHTML = html || `<div class="channel-empty">Todavía no hay contenido en este canal.</div>`;
     }
 
-    function setTab(tab) {
-        state.tab = tab || 'inicio';
+    async function showFullList(type) {
+        state.fullType = type;
+        state.tab = TAB_FOR_TYPE[type] || 'inicio';
         document.querySelectorAll('.channel-nav-item[data-tab]').forEach(el => {
             el.classList.toggle('active', el.dataset.tab === state.tab);
         });
-        const cloud = document.getElementById('cloudView');
+        const hero = document.getElementById('channelHero');
+        if (hero) hero.style.display = 'none';
+        renderSections();
+        try {
+            // Pedir el máximo permitido para imprimir la lista completa, no solo el adelanto.
+            state.fullLibrary = await Api.fetchJSON('/files/library/?limit=200');
+            indexItems(itemsOfType(state.fullLibrary, 'music'));
+            indexItems(itemsOfType(state.fullLibrary, 'video'));
+            indexItems(itemsOfType(state.fullLibrary, 'image'));
+            indexItems(itemsOfType(state.fullLibrary, 'document'));
+            if (state.fullType === type) renderSections();
+        } catch (err) {
+            Api.showStatus(err.message || 'No se pudo cargar la lista completa', 'error');
+        }
+    }
+
+    function setTab(tab) {
+        state.tab = tab || 'inicio';
+        state.fullType = null;
+        document.querySelectorAll('.channel-nav-item[data-tab]').forEach(el => {
+            el.classList.toggle('active', el.dataset.tab === state.tab);
+        });
         const hero = document.getElementById('channelHero');
         const sections = document.getElementById('channelSections');
-        const isCloud = state.tab === 'cloud';
-        if (cloud) cloud.classList.toggle('visible', isCloud);
-        if (hero) hero.style.display = isCloud ? 'none' : '';
-        if (sections) sections.style.display = isCloud ? 'none' : '';
+        if (hero) hero.style.display = '';
+        if (sections) sections.style.display = '';
         document.getElementById('channelSidebar').classList.remove('open');
         if (global.location.hash !== '#' + state.tab) global.history.replaceState(null, '', '#' + state.tab);
-        if (isCloud && global.HomeUpload) {
-            global.HomeUpload.loadTargetFolders(document.getElementById('cloudTargetSelect'));
-        } else {
-            renderSections();
-        }
+        renderSections();
     }
 
     function rememberLast(item) {
         try { localStorage.setItem('homeserver_last_played_v1', JSON.stringify({ id: item.id, type: item.type })); } catch (_) {}
+    }
+
+    // ---------- Cola de videos (tipo YouTube) ----------
+    function loadVideoQueue() {
+        try {
+            const raw = JSON.parse(localStorage.getItem(VIDEO_QUEUE_KEY) || '[]');
+            state.videoQueue = Array.isArray(raw) ? raw.filter(v => v && v.id != null && v.url) : [];
+        } catch (_) { state.videoQueue = []; }
+        renderVideoQueue();
+    }
+    function saveVideoQueue() {
+        try { localStorage.setItem(VIDEO_QUEUE_KEY, JSON.stringify(state.videoQueue)); } catch (_) {}
+        renderVideoQueue();
+    }
+    function renderVideoQueue() {
+        const count = document.getElementById('videoQueueCount');
+        if (count) count.textContent = state.videoQueue.length;
+        const list = document.getElementById('channelVideoQueueItems');
+        if (!list) return;
+        if (!state.videoQueue.length) {
+            list.innerHTML = '<div class="queue-empty">La cola de videos está vacía.</div>';
+            return;
+        }
+        list.innerHTML = state.videoQueue.map((v, i) => `
+            <li class="queue-item">
+                <span class="queue-index">${i + 1}</span>
+                <span class="queue-name" onclick="ChannelUI.playVideoQueue(${i})" title="${Api.escapeHtml(v.name)}">${Api.escapeHtml(v.name)}</span>
+                <button type="button" class="queue-action" onclick="ChannelUI.removeQueueVideo(${i})" title="Quitar de la cola"><span class="material-icons">close</span></button>
+            </li>`).join('');
+    }
+    function toggleVideoQueuePanel(force) {
+        const panel = document.getElementById('channelVideoQueuePanel');
+        if (!panel) return;
+        const open = typeof force === 'boolean' ? force : !panel.classList.contains('open');
+        panel.classList.toggle('open', open);
+        panel.setAttribute('aria-hidden', open ? 'false' : 'true');
     }
 
     global.ChannelUI = {
@@ -201,6 +288,33 @@
             if (!item || item.type !== 'music') return;
             Player.addToQueue({ id: item.id, name: item.name, url: item.url, folder: item.folder });
         },
+        queueVideo(id) {
+            const item = findItem(id);
+            if (!item || item.type !== 'video') return;
+            if (state.videoQueue.some(v => v.id === item.id)) {
+                Api.showStatus('Ese video ya está en la cola.', 'info');
+                return;
+            }
+            state.videoQueue.push({ id: item.id, name: item.name, url: item.url, folder: item.folder });
+            saveVideoQueue();
+            Api.showStatus('Video añadido a la cola.', 'success');
+        },
+        removeQueueVideo(index) {
+            if (index < 0 || index >= state.videoQueue.length) return;
+            state.videoQueue.splice(index, 1);
+            saveVideoQueue();
+        },
+        clearVideoQueue() {
+            state.videoQueue = [];
+            saveVideoQueue();
+        },
+        playVideoQueue(index = 0) {
+            if (!state.videoQueue.length) { Api.showStatus('La cola de videos está vacía.', 'info'); return; }
+            const idx = Math.max(0, Math.min(index, state.videoQueue.length - 1));
+            Galleries.openVideos(state.videoQueue.slice(), idx, 'Cola de videos');
+            rememberLast(state.videoQueue[idx]);
+        },
+        toggleVideoQueuePanel,
         openEditor(id) {
             const item = findItem(id);
             if (!item) return;
@@ -211,16 +325,29 @@
             if (!item) return;
             if (item.type === 'music') this.playMusic(item.id);
             else if (item.type === 'video') {
-                Galleries.openVideos(state.library.videos, state.library.videos.findIndex(v => v.id === item.id), 'Videos');
+                //Los resultados de búsqueda pueden no estar en el adelanto de state.library.videos.
+                const pool = (state.library && state.library.videos ? state.library.videos.slice() : []);
+                if (!pool.some(v => v.id === item.id)) pool.unshift(item);
+                const idx = Math.max(0, pool.findIndex(v => v.id === item.id));
+                Galleries.openVideos(pool, idx, 'Videos');
                 rememberLast(item);
             } else if (item.type === 'image') {
-                Galleries.openPhotos(state.library.images, state.library.images.findIndex(p => p.id === item.id), 'Fotos');
+                const pool = (state.library && state.library.images ? state.library.images.slice() : []);
+                if (!pool.some(p => p.id === item.id)) pool.unshift(item);
+                const idx = Math.max(0, pool.findIndex(p => p.id === item.id));
+                Galleries.openPhotos(pool, idx, 'Fotos');
                 rememberLast(item);
             } else if (item.type === 'document') {
                 Editor.open(item.id, item.name);
             } else {
                 global.location.href = explorerUrl(item.folder_id);
             }
+        },
+        closeFullList() {
+            state.fullType = null;
+            const hero = document.getElementById('channelHero');
+            if (hero) hero.style.display = '';
+            renderSections();
         },
         reloadLibrary: loadLibrary,
         setTab
@@ -239,10 +366,11 @@
             if (!byType[type].length) return;
             html += `<div class="search-section-title">${Api.labelForType(type)}s</div>`;
             html += byType[type].map(item => `
-                <div class="search-result" onclick="ChannelUI.activate(${item.id})">
+                <div class="search-result">
                     <span class="material-icons" style="color: var(--${type === 'music' ? 'music' : 'video'})">${Api.iconForType(item.type)}</span>
-                    <span class="sr-name">${Api.escapeHtml(item.name)}</span>
+                    <span class="sr-name" onclick="ChannelUI.activate(${item.id})">${Api.escapeHtml(item.name)}</span>
                     <span class="sr-folder">${Api.escapeHtml(item.folder || '')}</span>
+                    ${type === 'video' ? `<button type="button" class="queue-action" onclick="event.stopPropagation(); ChannelUI.queueVideo(${item.id})" title="Añadir a la cola de videos"><span class="material-icons">queue_playlist</span></button>` : ''}
                 </div>`).join('');
         });
         if (!html) html = '<div class="search-empty">Sin coincidencias de música o video.</div>';
@@ -287,9 +415,10 @@
 
     document.addEventListener('click', event => {
         const nav = event.target.closest('.channel-nav-item[data-tab], .channel-topbar-actions [data-tab]');
-        if (nav && !nav.getAttribute('href').startsWith('/')) { event.preventDefault(); setTab(nav.dataset.tab); return; }
-        const railMore = event.target.closest('[data-rail-tab]');
-        if (railMore) { event.preventDefault(); setTab(railMore.dataset.railTab); }
+        if (nav && !(nav.getAttribute('href') || '').startsWith('/')) { event.preventDefault(); setTab(nav.dataset.tab); return; }
+        const railMore = event.target.closest('[data-rail-full]');
+        if (railMore) { event.preventDefault(); showFullList(railMore.dataset.railFull); return; }
+        if (event.target.closest('#btnVideoQueue')) { toggleVideoQueuePanel(); return; }
         if (!event.target.closest('.channel-search-wrap')) {
             const box = document.getElementById('searchResults');
             if (box) box.classList.remove('visible');
@@ -302,6 +431,7 @@
             if (box) box.classList.remove('visible');
             const sidebar = document.getElementById('channelSidebar');
             if (sidebar) sidebar.classList.remove('open');
+            toggleVideoQueuePanel(false);
         }
         if (event.key === ' ' && !/^(INPUT|TEXTAREA|BUTTON)$/.test(document.activeElement.tagName) &&
             !Galleries.isPhotoOpen() && !Galleries.isVideoOpen() && !Editor.isOpen()) {
@@ -334,8 +464,9 @@
         });
         const toggle = document.getElementById('btnToggleSidebar');
         if (toggle) toggle.addEventListener('click', () => document.getElementById('channelSidebar').classList.toggle('open'));
+        loadVideoQueue();
         const hash = (global.location.hash || '').replace('#', '');
-        setTab(['inicio', 'music', 'videos', 'images', 'documents', 'cloud'].includes(hash) ? hash : 'inicio');
+        setTab(['inicio', 'music', 'videos', 'images', 'documents'].includes(hash) ? hash : 'inicio');
         loadLibrary();
     });
 })(window);

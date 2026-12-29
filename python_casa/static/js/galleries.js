@@ -225,6 +225,14 @@
         }
     }
 
+    // Al terminar un video en el canal, pasar automáticamente al siguiente (estilo YouTube)
+    const videoPlayer = el('videoPlayer');
+    if (videoPlayer) {
+        videoPlayer.addEventListener('ended', () => {
+            if (mode === 'channel' && state.videos.length > 1) videoGoTo(state.videoIndex + 1, true);
+        });
+    }
+
     // ---------- Eventos compartidos ----------
     document.addEventListener('click', event => {
         const thumb = event.target.closest('[data-gallery-index]');

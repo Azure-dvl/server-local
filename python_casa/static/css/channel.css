@@ -787,3 +787,107 @@
     .channel-hero-actions { flex-wrap: wrap; }
     .channel-status { bottom: calc(var(--player-h) + var(--mobile-nav-h) + 12px); }
 }
+
+/* ---------- Vista completa ("Ver todo") ---------- */
+.channel-full-view { display: flex; flex-direction: column; gap: 18px; }
+.full-header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.full-header h2 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+.full-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 14px;
+}
+.full-grid .media-card { flex: none; width: auto; }
+
+/* ---------- Cola de videos ---------- */
+.channel-video-queue {
+    display: none;
+    position: fixed;
+    right: 18px;
+    bottom: calc(var(--player-h) + 10px);
+    width: min(380px, calc(100vw - 36px));
+    max-height: 60vh;
+    z-index: 40;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 12px;
+}
+.channel-video-queue.open { display: block; }
+.channel-video-queue .queue-header strong { display: flex; align-items: center; gap: 6px; }
+.channel-video-queue .queue-header .material-icons { color: var(--video); }
+.video-queue-hint { margin: 0 0 10px; font-size: 11px; color: var(--muted); }
+.channel-video-queue .queue-name { cursor: pointer; }
+.channel-video-queue .queue-name:hover { color: var(--text); }
+
+/* ---------- Corrección móvil integral ---------- */
+@media (hover: none) {
+    .card-hover-actions {
+        opacity: 1;
+        align-items: flex-end;
+        justify-content: flex-start;
+        padding: 8px;
+        background: linear-gradient(transparent 45%, rgba(11, 15, 23, 0.9));
+    }
+    .card-action.round { width: 34px; height: 34px; }
+    .card-action.round .material-icons { font-size: 18px; }
+}
+
+@media (max-width: 720px) {
+    :root { --player-h: 62px; --mobile-nav-h: 56px; }
+    html, body { overflow-x: hidden; }
+    .channel-shell { padding-bottom: calc(var(--player-h) + var(--mobile-nav-h)); }
+    .channel-sidebar {
+        width: min(270px, 85vw);
+        align-items: stretch;
+        padding: 18px 14px;
+        box-shadow: 12px 0 40px rgba(0, 0, 0, 0.6);
+        bottom: calc(var(--player-h) + var(--mobile-nav-h));
+    }
+    .channel-sidebar .channel-brand small,
+    .channel-sidebar .channel-nav-label,
+    .channel-sidebar .channel-nav-item span:not(.material-icons):not(.nav-count),
+    .channel-sidebar .channel-nav-item .nav-count { display: block; }
+    .channel-sidebar .channel-nav-item { justify-content: flex-start; width: auto; }
+    .channel-mobile-nav { bottom: 0; }
+    .channel-player-bar { bottom: var(--mobile-nav-h); height: var(--player-h); }
+    .channel-player-now { flex: 1 1 90px; min-width: 0; }
+    .channel-player-controls { gap: 0; }
+    .channel-player-extra { gap: 0; }
+    .channel-topbar { flex-wrap: wrap; gap: 8px; }
+    .channel-search-wrap { flex: 1 1 160px; }
+    .channel-search-results { left: 0; right: 0; width: auto; max-height: 55vh; }
+    .channel-queue-panel,
+    .channel-video-queue {
+        bottom: calc(var(--player-h) + var(--mobile-nav-h) + 8px);
+        left: 8px; right: 8px;
+        width: auto;
+        max-height: 46vh;
+    }
+    .channel-player-reopen { bottom: calc(var(--player-h) + var(--mobile-nav-h) + 12px); }
+    .channel-status { left: 12px; right: 12px; bottom: calc(var(--player-h) + var(--mobile-nav-h) + 12px); }
+    .channel-modal { padding: 6px; }
+    .channel-modal-card { width: 100%; max-height: 96vh; border-radius: 12px; }
+    .channel-video-stage video { max-height: 48vh; }
+    .channel-photo-stage img { max-height: 52vh; }
+    .channel-stage-nav { width: 32px; height: 32px; }
+    .channel-stage-nav .material-icons { font-size: 20px; }
+    .channel-strip { max-height: 90px; }
+    .channel-drawer-panel { width: 100vw; height: 100dvh; max-height: 100dvh; }
+    .channel-editor-toolbar { flex-wrap: wrap; }
+    .full-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .full-grid .media-card { flex: none; }
+    .full-grid .card-cover { height: 90px; }
+    .doc-items { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 480px) {
+    .channel-topbar-actions { order: 1; margin-left: auto; }
+    .channel-search-wrap { order: 2; flex: 1 1 100%; }
+    .channel-hero { min-height: 180px; padding: 16px; }
+    .channel-hero h1 { font-size: 1.4rem; }
+    .media-card { flex: 0 0 145px; }
+    .card-cover { height: 88px; }
+    .channel-body { padding: 12px 10px 24px; }
+}

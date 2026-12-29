@@ -4,8 +4,6 @@
   data-parent-id="{{ current_folder.parent_id|default:'' }}"
   data-current-id="{{ current_folder.id|default:'' }}"
   data-current-name="{{ current_folder.name|default:'' }}"
-  data-has-images="{{ has_images|yesno:'1,0' }}"
-  data-has-videos="{{ has_videos|yesno:'1,0' }}"
 ></div>
 <!-- Breadcrumbs (ruta de navegación) -->
 <div class="breadcrumbs">
@@ -165,51 +163,8 @@
         <tr data-file-row="{{ file.id }}">
           <td class="name-cell" data-label="Nombre">
             <div class="name-main">
-              {% if file.is_video %}
-              <span class="material-icons video-icon" aria-hidden="true"
-                >movie</span
-              >
-              {% elif file.is_audio %}
-              <span class="material-icons audio-icon" aria-hidden="true"
-                >audiotrack</span
-              >
-              {% elif file.is_image %}
-              <span class="material-icons image-icon" aria-hidden="true"
-                >image</span
-              >
-              {% elif file.name|lower|slice:"-3:" == ".md" or file.name|lower|slice:"-4:" == ".txt" %}
-              <span class="material-icons md-icon" aria-hidden="true"
-                >article</span
-              >
-              {% else %}
-              <span class="material-icons file-icon" aria-hidden="true"
-                >insert_drive_file</span
-              >
-              {% endif %} {% if file.is_video %}
-              <a
-                class="item-link media-name"
-                href="#"
-                onclick="event.preventDefault(); openCurrentVideoGalleryAt({{ file.id }})"
-                title="Ver en galería de videos"
-                >{{ file.name }}</a
-              >
-              {% elif file.is_audio %}
-              <a
-                class="item-link media-name"
-                href="#"
-                onclick="event.preventDefault(); playAudioNow({{ file.id }}, '{{ file.name|escapejs }}')"
-                title="Reproducir audio"
-                >{{ file.name }}</a
-              >
-              {% elif file.is_image %}
-              <a
-                class="item-link media-name"
-                href="#"
-                onclick="event.preventDefault(); openCurrentGalleryAt({{ file.id }})"
-                title="Ver en galería"
-                >{{ file.name }}</a
-              >
-              {% elif file.name|lower|slice:"-3:" == ".md" or file.name|lower|slice:"-4:" == ".txt" %}
+              {% if file.name|lower|slice:"-3:" == ".md" or file.name|lower|slice:"-4:" == ".txt" %}
+              <span class="material-icons md-icon" aria-hidden="true">article</span>
               <a
                 class="item-link text-name"
                 href="#"
@@ -218,6 +173,9 @@
                 >{{ file.name }}</a
               >
               {% else %}
+              <span class="material-icons file-icon" aria-hidden="true"
+                >insert_drive_file</span
+              >
               <span class="file-name">{{ file.name }}</span>
               {% endif %}
             </div>
@@ -227,19 +185,6 @@
           </td>
           <td class="col-actions" data-label="Acciones">
             <div class="actions">
-              {% if file.is_audio %}
-              <button
-                type="button"
-                class="btn-chip"
-                onclick="addAudioToQueue({{ file.id }}, '{{ file.name|escapejs }}')"
-                title="Añadir a la lista"
-              >
-                <span class="material-icons" aria-hidden="true"
-                  >queue_music</span
-                >
-                <span class="btn-chip-text">Añadir</span>
-              </button>
-              {% endif %}
               <a
                 href="{% url 'download' id=file.id %}"
                 class="btn-chip"

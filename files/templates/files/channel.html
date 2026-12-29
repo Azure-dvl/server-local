@@ -5,9 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>HomeServer · Canal</title>
-    <link rel="stylesheet" href="{% static 'css/tokens.css' %}?v=2">
-    <link rel="stylesheet" href="{% static 'css/channel.css' %}?v=5">
-    <link rel="stylesheet" href="{% static 'css/upload.css' %}?v=2">
+    <link rel="stylesheet" href="{% static 'css/tokens.css' %}?v=3">
+    <link rel="stylesheet" href="{% static 'css/channel.css' %}?v=6">
 </head>
 <body>
 <a class="skip-link" href="#channelBody">Saltar al contenido</a>
@@ -42,13 +41,10 @@
             </a>
         </nav>
 
-        <nav class="channel-nav-group" aria-label="Almacenamiento">
-            <div class="channel-nav-label">Almacenamiento</div>
-            <a class="channel-nav-item" href="#cloud" data-tab="cloud">
-                <span class="material-icons" aria-hidden="true">cloud_upload</span><span>Nube / Subidas</span>
-            </a>
+        <nav class="channel-nav-group" aria-label="Archivos indexados">
+            <div class="channel-nav-label">Archivos indexados</div>
             <a class="channel-nav-item" href="{% url 'files.index' %}" data-tab="explorer">
-                <span class="material-icons" aria-hidden="true">folder_open</span><span>Explorador clásico</span>
+                <span class="material-icons" aria-hidden="true">folder_open</span><span>Explorador (protegido)</span>
             </a>
         </nav>
 
@@ -70,11 +66,13 @@
                 <div class="channel-search-results" id="searchResults"></div>
             </div>
             <div class="channel-topbar-actions">
-                <a class="ch-btn" href="{% url 'files.index' %}">
+                <button type="button" class="ch-btn" id="btnVideoQueue" title="Cola de videos" aria-label="Cola de videos">
+                    <span class="material-icons" aria-hidden="true">queue_playlist</span>
+                    <span>Cola de videos</span>
+                    <span class="nav-count" id="videoQueueCount">0</span>
+                </button>
+                <a class="ch-btn primary" href="{% url 'files.index' %}">
                     <span class="material-icons" aria-hidden="true">folder_open</span><span>Explorador</span>
-                </a>
-                <a class="ch-btn primary" href="#cloud" data-tab="cloud">
-                    <span class="material-icons" aria-hidden="true">cloud_upload</span><span>Subir a la nube</span>
                 </a>
             </div>
         </header>
@@ -95,53 +93,8 @@
 
             <div id="channelSections"></div>
 
-            <!-- Canal Nube: subida masiva por chunks -->
-            <section class="channel-cloud" id="cloudView" aria-label="Nube / Subidas">
-                <div class="cloud-head">
-                    <div>
-                        <h1><span class="material-icons" aria-hidden="true">cloud_upload</span> Subida masiva a la nube</h1>
-                        <p>Arrastra archivos o carpetas completas: se envían por bloques de 4 MB, conservan sus subcarpetas y los conflictos se resuelven archivo por archivo.</p>
-                    </div>
-                    <div class="cloud-target">
-                        <label for="cloudTargetSelect">Carpeta destino</label>
-                        <select id="cloudTargetSelect" class="cloud-select"></select>
-                    </div>
-                </div>
-                <div class="cloud-dropzone" id="cloudDropzone" tabindex="0" role="button" aria-label="Soltar archivos o carpetas para subir"
-                     onclick="if(event.target.closest('button'))return;document.getElementById('cloudFileInput').click()"
-                     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('cloudFileInput').click();}">
-                    <span class="material-icons cloud-drop-icon" aria-hidden="true">cloud_upload</span>
-                    <strong>Suelta archivos o carpetas aquí</strong>
-                    <small>Se mantienen las subcarpetas · bloques de 4 MB · hasta 500 archivos por lote</small>
-                    <div class="cloud-pickers">
-                        <button type="button" class="ch-btn primary" onclick="document.getElementById('cloudFileInput').click()">
-                            <span class="material-icons" aria-hidden="true">upload_file</span><span>Seleccionar archivos</span>
-                        </button>
-                        <button type="button" class="ch-btn" onclick="document.getElementById('cloudFolderInput').click()">
-                            <span class="material-icons" aria-hidden="true">folder_open</span><span>Seleccionar carpeta</span>
-                        </button>
-                    </div>
-                    <input type="file" id="cloudFileInput" multiple hidden>
-                    <input type="file" id="cloudFolderInput" webkitdirectory directory multiple hidden>
-                </div>
-                <div class="cloud-queue-panel" id="cloudQueuePanel">
-                    <div class="cloud-queue-header">
-                        <strong><span class="material-icons" aria-hidden="true">cloud_queue</span> Cola de transferencias</strong>
-                        <span id="cloudGlobalText">0 B / 0 B · 0%</span>
-                    </div>
-                    <div class="cloud-global-bar"><span id="cloudGlobalBar"></span></div>
-                    <div class="cloud-queue-items" id="cloudQueueItems"></div>
-                </div>
-            </section>
         </div>
     </main>
-</div>
-
-<div class="cloud-drop-overlay" id="cloudDropOverlay" aria-hidden="true">
-    <div class="cloud-drop-overlay-card">
-        <span class="material-icons" aria-hidden="true">cloud_upload</span>
-        <strong>Suelta para subir a la nube</strong>
-    </div>
 </div>
 
 <!-- Reproductor global persistente -->
@@ -180,6 +133,16 @@
         <ol class="queue-items" id="channelQueueItems"></ol>
     </div>
 </div>
+
+<!-- Cola de videos tipo YouTube -->
+<div class="channel-video-queue" id="channelVideoQueuePanel" aria-hidden="true">
+    <div class="queue-header">
+        <strong><span class="material-icons" aria-hidden="true">queue_playlist</span> Cola de videos</strong>
+        <button type="button" class="cp-btn" onclick="ChannelUI.clearVideoQueue()" title="Vaciar cola"><span class="material-icons">delete_sweep</span></button>
+    </div>
+    <p class="video-queue-hint">Añade videos desde las tarjetas o el buscador; se reproducen en orden al terminar cada uno.</p>
+    <ol class="queue-items" id="channelVideoQueueItems"></ol>
+</div>
 <button type="button" class="channel-player-reopen" id="channelPlayerReopen" aria-label="Mostrar reproductor">
     <span class="material-icons" aria-hidden="true">play_arrow</span>
 </button>
@@ -189,7 +152,12 @@
     <div class="channel-modal-card channel-video-card">
         <div class="channel-modal-header">
             <strong id="channelVideoModalTitle"><span class="material-icons" aria-hidden="true">movie</span> Video</strong>
-            <button type="button" class="cp-btn" onclick="HomeGalleries.closeVideos()" aria-label="Cerrar"><span class="material-icons">close</span></button>
+            <div class="channel-modal-actions">
+                <button type="button" class="ch-btn" id="channelVideoQueueBtn" onclick="ChannelUI.toggleVideoQueuePanel()" title="Cola de videos">
+                    <span class="material-icons" aria-hidden="true">queue_playlist</span><span>Cola</span>
+                </button>
+                <button type="button" class="cp-btn" onclick="HomeGalleries.closeVideos()" aria-label="Cerrar"><span class="material-icons">close</span></button>
+            </div>
         </div>
         <div class="channel-video-stage">
             <button type="button" class="channel-stage-nav prev" onclick="HomeGalleries.videoPrev()" aria-label="Anterior"><span class="material-icons">chevron_left</span></button>
@@ -278,16 +246,15 @@
     <a class="channel-nav-item" href="#music" data-tab="music"><span class="material-icons" aria-hidden="true">music_note</span><span>Música</span></a>
     <a class="channel-nav-item" href="#videos" data-tab="videos"><span class="material-icons" aria-hidden="true">movie</span><span>Videos</span></a>
     <a class="channel-nav-item" href="#images" data-tab="images"><span class="material-icons" aria-hidden="true">photo_library</span><span>Fotos</span></a>
-    <a class="channel-nav-item" href="#cloud" data-tab="cloud"><span class="material-icons" aria-hidden="true">cloud_upload</span><span>Nube</span></a>
+    <a class="channel-nav-item" href="#documents" data-tab="documents"><span class="material-icons" aria-hidden="true">description</span><span>Docs</span></a>
 </nav>
 
 <div class="channel-status" id="channelStatus" role="status" aria-live="polite"></div>
 
 <script src="{% static 'js/api.js' %}?v=2"></script>
 <script src="{% static 'js/player.js' %}?v=2"></script>
-<script src="{% static 'js/galleries.js' %}?v=1"></script>
+<script src="{% static 'js/galleries.js' %}?v=2"></script>
 <script src="{% static 'js/editor.js' %}?v=1"></script>
-<script src="{% static 'js/upload.js' %}?v=2"></script>
-<script src="{% static 'js/channel.js' %}?v=5"></script>
+<script src="{% static 'js/channel.js' %}?v=7"></script>
 </body>
 </html>
