@@ -1,260 +1,564 @@
 {% load static %}
-<!DOCTYPE html>
+<!doctype html>
 <html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>HomeServer · Canal</title>
-    <link rel="stylesheet" href="{% static 'css/tokens.css' %}?v=4">
-    <link rel="stylesheet" href="{% static 'css/channel.css' %}?v=9">
-</head>
-<body>
-<a class="skip-link" href="#channelBody">Saltar al contenido</a>
-<div class="channel-shell">
-    <!-- Sidebar de canales -->
-    <aside class="channel-sidebar" id="channelSidebar">
+    <link rel="stylesheet" href="{% static 'css/tokens.css' %}?v=4" />
+    <link rel="stylesheet" href="{% static 'css/channel.css' %}?v=9" />
+  </head>
+  <body>
+    <a class="skip-link" href="#channelBody">Saltar al contenido</a>
+    <div class="channel-shell">
+      <!-- Sidebar de canales -->
+      <aside class="channel-sidebar" id="channelSidebar">
         <div class="channel-brand">
-            <span class="brand-icon"><span class="material-icons" aria-hidden="true">stream</span></span>
-            <div><strong>HomeServer</strong><small>Stream · canal personal</small></div>
+          <span class="brand-icon"
+            ><span class="material-icons" aria-hidden="true">stream</span></span
+          >
+          <div>
+            <strong>HomeServer</strong><small>Stream · canal personal</small>
+          </div>
         </div>
 
         <nav class="channel-nav-group" aria-label="Canales">
-            <div class="channel-nav-label">Canales</div>
-            <a class="channel-nav-item active" href="#inicio" data-tab="inicio">
-                <span class="material-icons" aria-hidden="true">home</span><span>Inicio</span>
-            </a>
-            <a class="channel-nav-item" href="#music" data-tab="music">
-                <span class="material-icons" aria-hidden="true">music_note</span><span>Música</span>
-                <span class="nav-count" id="countMusic">0</span>
-            </a>
-            <a class="channel-nav-item" href="#videos" data-tab="videos">
-                <span class="material-icons" aria-hidden="true">movie</span><span>Videos</span>
-                <span class="nav-count" id="countVideos">0</span>
-            </a>
-            <a class="channel-nav-item" href="#images" data-tab="images">
-                <span class="material-icons" aria-hidden="true">photo_library</span><span>Fotos</span>
-                <span class="nav-count" id="countImages">0</span>
-            </a>
-            <a class="channel-nav-item" href="#documents" data-tab="documents">
-                <span class="material-icons" aria-hidden="true">description</span><span>Documentos</span>
-                <span class="nav-count" id="countDocuments">0</span>
-            </a>
+          <div class="channel-nav-label">Canales</div>
+          <a class="channel-nav-item active" href="#inicio" data-tab="inicio">
+            <span class="material-icons" aria-hidden="true">home</span
+            ><span>Inicio</span>
+          </a>
+          <a class="channel-nav-item" href="#music" data-tab="music">
+            <span class="material-icons" aria-hidden="true">music_note</span
+            ><span>Música</span>
+            <span class="nav-count" id="countMusic">0</span>
+          </a>
+          <a class="channel-nav-item" href="#videos" data-tab="videos">
+            <span class="material-icons" aria-hidden="true">movie</span
+            ><span>Videos</span>
+            <span class="nav-count" id="countVideos">0</span>
+          </a>
+          <a class="channel-nav-item" href="#images" data-tab="images">
+            <span class="material-icons" aria-hidden="true">photo_library</span
+            ><span>Fotos</span>
+            <span class="nav-count" id="countImages">0</span>
+          </a>
+          <a class="channel-nav-item" href="#documents" data-tab="documents">
+            <span class="material-icons" aria-hidden="true">description</span
+            ><span>Documentos</span>
+            <span class="nav-count" id="countDocuments">0</span>
+          </a>
         </nav>
 
         <nav class="channel-nav-group" aria-label="Archivos indexados">
-            <div class="channel-nav-label">Archivos indexados</div>
-            <a class="channel-nav-item" href="{% url 'files.index' %}" data-tab="explorer">
-                <span class="material-icons" aria-hidden="true">folder_open</span><span>Explorador (protegido)</span>
-            </a>
+          <div class="channel-nav-label">Archivos indexados</div>
+          <a
+            class="channel-nav-item"
+            href="{% url 'files.index' %}"
+            data-tab="explorer"
+          >
+            <span class="material-icons" aria-hidden="true">folder_open</span
+            ><span>Explorador (protegido)</span>
+          </a>
         </nav>
 
         <div class="channel-sidebar-footer">HomeServer · biblioteca local</div>
-    </aside>
+      </aside>
 
-    <main class="channel-main">
+      <main class="channel-main">
         <header class="channel-topbar">
-            <button type="button" class="ch-btn" id="btnToggleSidebar" aria-label="Abrir menú">
-                <span class="material-icons" aria-hidden="true">menu</span>
+          <button
+            type="button"
+            class="ch-btn"
+            id="btnToggleSidebar"
+            aria-label="Abrir menú"
+          >
+            <span class="material-icons" aria-hidden="true">menu</span>
+          </button>
+          <div class="channel-search-wrap">
+            <span class="material-icons" aria-hidden="true">search</span>
+            <input
+              type="search"
+              id="channelSearch"
+              class="channel-search"
+              placeholder="Buscar música y videos por nombre..."
+              aria-label="Buscar música y videos"
+              autocomplete="off"
+            />
+            <button
+              type="button"
+              class="channel-search-clear"
+              id="searchClear"
+              aria-label="Limpiar búsqueda"
+            >
+              <span class="material-icons">close</span>
             </button>
-            <div class="channel-search-wrap">
-                <span class="material-icons" aria-hidden="true">search</span>
-                <input type="search" id="channelSearch" class="channel-search"
-                       placeholder="Buscar música y videos por nombre..." aria-label="Buscar música y videos" autocomplete="off">
-                <button type="button" class="channel-search-clear" id="searchClear" aria-label="Limpiar búsqueda">
-                    <span class="material-icons">close</span>
-                </button>
-                <div class="channel-search-results" id="searchResults"></div>
-            </div>
-            <div class="channel-topbar-actions">
-                <button type="button" class="ch-btn" id="btnVideoQueue" title="Cola de videos" aria-label="Cola de videos">
-                    <span class="material-icons" aria-hidden="true">queue_playlist</span>
-                    <span>Cola de videos</span>
-                    <span class="nav-count" id="videoQueueCount">0</span>
-                </button>
-                <a class="ch-btn primary" href="{% url 'files.index' %}">
-                    <span class="material-icons" aria-hidden="true">folder_open</span><span>Explorador</span>
-                </a>
-            </div>
+            <div class="channel-search-results" id="searchResults"></div>
+          </div>
+          <div class="channel-topbar-actions">
+            <button
+              type="button"
+              class="ch-btn"
+              id="btnVideoQueue"
+              title="Cola de videos"
+              aria-label="Cola de videos"
+            >
+              <span class="material-icons" aria-hidden="true">queue_music</span>
+              <span>Cola de videos</span>
+              <span class="nav-count" id="videoQueueCount">0</span>
+            </button>
+            <a class="ch-btn primary" href="{% url 'files.index' %}">
+              <span class="material-icons" aria-hidden="true">folder_open</span
+              ><span>Explorador</span>
+            </a>
+          </div>
         </header>
 
         <div class="channel-body" id="channelBody">
-            <section class="channel-hero" id="channelHero">
-                <div class="channel-hero-content">
-                    <div class="channel-hero-badge" id="heroBadge">HomeServer Stream</div>
-                    <h1 id="heroTitle">Tu biblioteca, como un canal</h1>
-                    <p id="heroMeta">Música, videos, fotos y documentos servidos desde tu propio equipo.</p>
-                    <div class="channel-hero-actions">
-                        <a class="ch-btn primary" href="{% url 'files.index' %}">
-                            <span class="material-icons" aria-hidden="true">folder_open</span><span>Explorar archivos</span>
-                        </a>
-                    </div>
-                </div>
-            </section>
+          <section class="channel-hero" id="channelHero">
+            <div class="channel-hero-content">
+              <div class="channel-hero-badge" id="heroBadge">
+                HomeServer Stream
+              </div>
+              <h1 id="heroTitle">Tu biblioteca, como un canal</h1>
+              <p id="heroMeta">
+                Música, videos, fotos y documentos servidos desde tu propio
+                equipo.
+              </p>
+              <div class="channel-hero-actions">
+                <a class="ch-btn primary" href="{% url 'files.index' %}">
+                  <span class="material-icons" aria-hidden="true"
+                    >folder_open</span
+                  ><span>Explorar archivos</span>
+                </a>
+              </div>
+            </div>
+          </section>
 
-            <div id="channelSections"></div>
-
+          <div id="channelSections"></div>
         </div>
-    </main>
-</div>
+      </main>
+    </div>
 
-<!-- Reproductor global persistente -->
-<audio id="channelAudio" preload="metadata"></audio>
-<div class="channel-player-bar" id="channelPlayerBar">
-    <div class="channel-player-now">
-        <span class="channel-player-cover"><span class="material-icons" id="channelPlayerCoverIcon" aria-hidden="true">album</span></span>
+    <!-- Reproductor global persistente -->
+    <audio id="channelAudio" preload="metadata"></audio>
+    <div class="channel-player-bar" id="channelPlayerBar">
+      <div class="channel-player-now">
+        <span class="channel-player-cover"
+          ><span
+            class="material-icons"
+            id="channelPlayerCoverIcon"
+            aria-hidden="true"
+            >album</span
+          ></span
+        >
         <div class="channel-player-label">
-            <strong id="channelPlayerTitle">Sin reproducción activa</strong>
-            <small id="channelPlayerSubtitle">Elige una canción para empezar</small>
+          <strong id="channelPlayerTitle">Sin reproducción activa</strong>
+          <small id="channelPlayerSubtitle"
+            >Elige una canción para empezar</small
+          >
         </div>
-    </div>
-    <div class="channel-player-controls">
-        <button type="button" class="cp-btn" id="channelShuffleBtn" title="Aleatorio"><span class="material-icons" aria-hidden="true">shuffle</span></button>
-        <button type="button" class="cp-btn" id="channelPrevBtn" title="Anterior"><span class="material-icons" aria-hidden="true">skip_previous</span></button>
-        <button type="button" class="cp-btn main" id="channelPlayBtn" title="Reproducir"><span class="material-icons" id="channelPlayIcon" aria-hidden="true">play_arrow</span></button>
-        <button type="button" class="cp-btn" id="channelNextBtn" title="Siguiente"><span class="material-icons" aria-hidden="true">skip_next</span></button>
-        <button type="button" class="cp-btn" id="channelRepeatBtn" title="Repetir: off"><span class="material-icons" aria-hidden="true">repeat</span></button>
-    </div>
-    <div class="channel-player-progress">
+      </div>
+      <div class="channel-player-controls">
+        <button
+          type="button"
+          class="cp-btn"
+          id="channelShuffleBtn"
+          title="Aleatorio"
+        >
+          <span class="material-icons" aria-hidden="true">shuffle</span>
+        </button>
+        <button
+          type="button"
+          class="cp-btn"
+          id="channelPrevBtn"
+          title="Anterior"
+        >
+          <span class="material-icons" aria-hidden="true">skip_previous</span>
+        </button>
+        <button
+          type="button"
+          class="cp-btn main"
+          id="channelPlayBtn"
+          title="Reproducir"
+        >
+          <span class="material-icons" id="channelPlayIcon" aria-hidden="true"
+            >play_arrow</span
+          >
+        </button>
+        <button
+          type="button"
+          class="cp-btn"
+          id="channelNextBtn"
+          title="Siguiente"
+        >
+          <span class="material-icons" aria-hidden="true">skip_next</span>
+        </button>
+        <button
+          type="button"
+          class="cp-btn"
+          id="channelRepeatBtn"
+          title="Repetir: off"
+        >
+          <span class="material-icons" aria-hidden="true">repeat</span>
+        </button>
+      </div>
+      <div class="channel-player-progress">
         <span class="cp-time" id="channelCurrentTime">0:00</span>
-        <input type="range" id="channelSeek" class="cp-seek" min="0" max="100" value="0" step="0.1" aria-label="Progreso">
+        <input
+          type="range"
+          id="channelSeek"
+          class="cp-seek"
+          min="0"
+          max="100"
+          value="0"
+          step="0.1"
+          aria-label="Progreso"
+        />
         <span class="cp-time" id="channelDuration">0:00</span>
-    </div>
-    <div class="channel-player-extra">
-        <span class="material-icons cp-volume-icon" aria-hidden="true">volume_up</span>
-        <input type="range" id="channelVolume" class="cp-volume" min="0" max="1" step="0.05" value="1" aria-label="Volumen">
-        <button type="button" class="cp-btn" id="channelQueueBtn" title="Lista de reproducción"><span class="material-icons" aria-hidden="true">queue_music</span></button>
-        <button type="button" class="cp-btn" id="channelClosePlayerBtn" title="Ocultar reproductor"><span class="material-icons" aria-hidden="true">expand_more</span></button>
-    </div>
-    <div class="channel-queue-panel" id="channelQueuePanel">
+      </div>
+      <div class="channel-player-extra">
+        <span class="material-icons cp-volume-icon" aria-hidden="true"
+          >volume_up</span
+        >
+        <input
+          type="range"
+          id="channelVolume"
+          class="cp-volume"
+          min="0"
+          max="1"
+          step="0.05"
+          value="1"
+          aria-label="Volumen"
+        />
+        <button
+          type="button"
+          class="cp-btn"
+          id="channelQueueBtn"
+          title="Lista de reproducción"
+        >
+          <span class="material-icons" aria-hidden="true">queue_music</span>
+        </button>
+        <button
+          type="button"
+          class="cp-btn"
+          id="channelClosePlayerBtn"
+          title="Ocultar reproductor"
+        >
+          <span class="material-icons" aria-hidden="true">expand_more</span>
+        </button>
+      </div>
+      <div class="channel-queue-panel" id="channelQueuePanel">
         <div class="queue-header">
-            <strong>Lista de reproducción</strong>
-            <button type="button" class="cp-btn" id="channelClearQueueBtn" title="Vaciar lista"><span class="material-icons" aria-hidden="true">delete_sweep</span></button>
+          <strong>Lista de reproducción</strong>
+          <button
+            type="button"
+            class="cp-btn"
+            id="channelClearQueueBtn"
+            title="Vaciar lista"
+          >
+            <span class="material-icons" aria-hidden="true">delete_sweep</span>
+          </button>
         </div>
         <ol class="queue-items" id="channelQueueItems"></ol>
+      </div>
     </div>
-</div>
 
-<!-- Cola de videos tipo YouTube -->
-<div class="channel-video-queue" id="channelVideoQueuePanel" aria-hidden="true">
-    <div class="queue-header">
-        <strong><span class="material-icons" aria-hidden="true">queue_playlist</span> Cola de videos</strong>
-        <button type="button" class="cp-btn" onclick="ChannelUI.clearVideoQueue()" title="Vaciar cola"><span class="material-icons">delete_sweep</span></button>
+    <!-- Cola de videos tipo YouTube -->
+    <div
+      class="channel-video-queue"
+      id="channelVideoQueuePanel"
+      aria-hidden="true"
+    >
+      <div class="queue-header">
+        <strong
+          ><span class="material-icons" aria-hidden="true">queue_music</span>
+          Cola de videos</strong
+        >
+        <button
+          type="button"
+          class="cp-btn"
+          onclick="ChannelUI.clearVideoQueue()"
+          title="Vaciar cola"
+        >
+          <span class="material-icons">delete_sweep</span>
+        </button>
+      </div>
+      <p class="video-queue-hint">
+        Añade videos desde las tarjetas o el buscador; se reproducen en orden al
+        terminar cada uno.
+      </p>
+      <ol class="queue-items" id="channelVideoQueueItems"></ol>
     </div>
-    <p class="video-queue-hint">Añade videos desde las tarjetas o el buscador; se reproducen en orden al terminar cada uno.</p>
-    <ol class="queue-items" id="channelVideoQueueItems"></ol>
-</div>
-<button type="button" class="channel-player-reopen" id="channelPlayerReopen" aria-label="Mostrar reproductor">
-    <span class="material-icons" aria-hidden="true">play_arrow</span>
-</button>
+    <button
+      type="button"
+      class="channel-player-reopen"
+      id="channelPlayerReopen"
+      aria-label="Mostrar reproductor"
+    >
+      <span class="material-icons" aria-hidden="true">play_arrow</span>
+    </button>
 
-<!-- Visor de video del canal -->
-<div class="channel-modal" id="channelVideoModal" aria-hidden="true">
-    <div class="channel-modal-card channel-video-card">
+    <!-- Visor de video del canal -->
+    <div class="channel-modal" id="channelVideoModal" aria-hidden="true">
+      <div class="channel-modal-card channel-video-card">
         <div class="channel-modal-header">
-            <strong id="channelVideoModalTitle"><span class="material-icons" aria-hidden="true">movie</span> Video</strong>
-            <div class="channel-modal-actions">
-                <button type="button" class="ch-btn" id="channelVideoQueueBtn" onclick="ChannelUI.toggleVideoQueuePanel()" title="Cola de videos">
-                    <span class="material-icons" aria-hidden="true">queue_playlist</span><span>Cola</span>
-                </button>
-                <button type="button" class="cp-btn" onclick="HomeGalleries.closeVideos()" aria-label="Cerrar"><span class="material-icons">close</span></button>
-            </div>
+          <strong id="channelVideoModalTitle"
+            ><span class="material-icons" aria-hidden="true">movie</span>
+            Video</strong
+          >
+          <div class="channel-modal-actions">
+            <button
+              type="button"
+              class="ch-btn"
+              id="channelVideoQueueBtn"
+              onclick="ChannelUI.toggleVideoQueuePanel()"
+              title="Cola de videos"
+            >
+              <span class="material-icons" aria-hidden="true">queue_music</span
+              ><span>Cola</span>
+            </button>
+            <button
+              type="button"
+              class="cp-btn"
+              onclick="HomeGalleries.closeVideos()"
+              aria-label="Cerrar"
+            >
+              <span class="material-icons">close</span>
+            </button>
+          </div>
         </div>
         <div class="channel-video-stage">
-            <button type="button" class="channel-stage-nav prev" onclick="HomeGalleries.videoPrev()" aria-label="Anterior"><span class="material-icons">chevron_left</span></button>
-            <video id="channelVideoPlayer" controls playsinline></video>
-            <button type="button" class="channel-stage-nav next" onclick="HomeGalleries.videoNext()" aria-label="Siguiente"><span class="material-icons">chevron_right</span></button>
+          <button
+            type="button"
+            class="channel-stage-nav prev"
+            onclick="HomeGalleries.videoPrev()"
+            aria-label="Anterior"
+          >
+            <span class="material-icons">chevron_left</span>
+          </button>
+          <video id="channelVideoPlayer" controls playsinline></video>
+          <button
+            type="button"
+            class="channel-stage-nav next"
+            onclick="HomeGalleries.videoNext()"
+            aria-label="Siguiente"
+          >
+            <span class="material-icons">chevron_right</span>
+          </button>
         </div>
         <div class="channel-stage-meta">
-            <span id="channelVideoName"></span>
-            <span id="channelVideoCounter"></span>
+          <span id="channelVideoName"></span>
+          <span id="channelVideoCounter"></span>
         </div>
         <div class="channel-strip" id="channelVideoStrip"></div>
+      </div>
     </div>
-</div>
 
-<!-- Visor de fotos del canal -->
-<div class="channel-modal" id="channelPhotoModal" aria-hidden="true">
-    <div class="channel-modal-card channel-photo-card">
+    <!-- Visor de fotos del canal -->
+    <div class="channel-modal" id="channelPhotoModal" aria-hidden="true">
+      <div class="channel-modal-card channel-photo-card">
         <div class="channel-modal-header">
-            <strong id="channelPhotoModalTitle"><span class="material-icons" aria-hidden="true">photo_library</span> Fotos</strong>
-            <div class="channel-modal-actions">
-                <button type="button" class="cp-btn" id="channelSlideshowBtn" title="Presentación automática"><span class="material-icons" aria-hidden="true">slideshow</span></button>
-                <button type="button" class="cp-btn" onclick="HomeGalleries.closePhotos()" aria-label="Cerrar"><span class="material-icons">close</span></button>
-            </div>
+          <strong id="channelPhotoModalTitle"
+            ><span class="material-icons" aria-hidden="true"
+              >photo_library</span
+            >
+            Fotos</strong
+          >
+          <div class="channel-modal-actions">
+            <button
+              type="button"
+              class="cp-btn"
+              id="channelSlideshowBtn"
+              title="Presentación automática"
+            >
+              <span class="material-icons" aria-hidden="true">slideshow</span>
+            </button>
+            <button
+              type="button"
+              class="cp-btn"
+              onclick="HomeGalleries.closePhotos()"
+              aria-label="Cerrar"
+            >
+              <span class="material-icons">close</span>
+            </button>
+          </div>
         </div>
         <div class="channel-photo-stage">
-            <button type="button" class="channel-stage-nav prev" onclick="HomeGalleries.photoPrev()" aria-label="Anterior"><span class="material-icons">chevron_left</span></button>
-            <img id="channelPhotoImage" src="" alt="">
-            <button type="button" class="channel-stage-nav next" onclick="HomeGalleries.photoNext()" aria-label="Siguiente"><span class="material-icons">chevron_right</span></button>
+          <button
+            type="button"
+            class="channel-stage-nav prev"
+            onclick="HomeGalleries.photoPrev()"
+            aria-label="Anterior"
+          >
+            <span class="material-icons">chevron_left</span>
+          </button>
+          <img id="channelPhotoImage" src="" alt="" />
+          <button
+            type="button"
+            class="channel-stage-nav next"
+            onclick="HomeGalleries.photoNext()"
+            aria-label="Siguiente"
+          >
+            <span class="material-icons">chevron_right</span>
+          </button>
         </div>
         <div class="channel-stage-meta">
-            <span id="channelPhotoName"></span>
-            <span id="channelPhotoCounter"></span>
+          <span id="channelPhotoName"></span>
+          <span id="channelPhotoCounter"></span>
         </div>
         <div class="channel-strip" id="channelPhotoStrip"></div>
+      </div>
     </div>
-</div>
 
-<!-- Editor de documentos (.md / .txt), sin autoguardado -->
-<div class="channel-drawer" id="channelEditorDrawer" aria-hidden="true">
-    <div class="channel-drawer-panel">
+    <!-- Editor de documentos (.md / .txt), sin autoguardado -->
+    <div class="channel-drawer" id="channelEditorDrawer" aria-hidden="true">
+      <div class="channel-drawer-panel">
         <div class="channel-modal-header">
-            <strong id="channelEditorTitle"><span class="material-icons" aria-hidden="true">edit_note</span> Documento</strong>
-            <div class="channel-modal-actions">
-                <button type="button" class="ch-btn" id="channelEditorToggleBtn" onclick="HomeEditor.toggleMode()">
-                    <span class="material-icons" aria-hidden="true">visibility</span><span>Vista previa</span>
-                </button>
-                <button type="button" class="ch-btn primary" id="channelEditorSaveBtn" onclick="HomeEditor.save()">
-                    <span class="material-icons" aria-hidden="true">save</span><span>Guardar</span>
-                </button>
-                <button type="button" class="cp-btn" onclick="HomeEditor.close()" aria-label="Cerrar"><span class="material-icons">close</span></button>
-            </div>
+          <strong id="channelEditorTitle"
+            ><span class="material-icons" aria-hidden="true">edit_note</span>
+            Documento</strong
+          >
+          <div class="channel-modal-actions">
+            <button
+              type="button"
+              class="ch-btn"
+              id="channelEditorToggleBtn"
+              onclick="HomeEditor.toggleMode()"
+            >
+              <span class="material-icons" aria-hidden="true">visibility</span
+              ><span>Vista previa</span>
+            </button>
+            <button
+              type="button"
+              class="ch-btn primary"
+              id="channelEditorSaveBtn"
+              onclick="HomeEditor.save()"
+            >
+              <span class="material-icons" aria-hidden="true">save</span
+              ><span>Guardar</span>
+            </button>
+            <button
+              type="button"
+              class="cp-btn"
+              onclick="HomeEditor.close()"
+              aria-label="Cerrar"
+            >
+              <span class="material-icons">close</span>
+            </button>
+          </div>
         </div>
         <div class="channel-editor-toolbar">
-            <span id="channelEditorMeta" class="channel-editor-meta"></span>
-            <span id="channelEditorStatus" class="channel-editor-status"></span>
+          <span id="channelEditorMeta" class="channel-editor-meta"></span>
+          <span id="channelEditorStatus" class="channel-editor-status"></span>
         </div>
         <div class="channel-editor-toolbar" id="channelEditorToolbar">
-            <button type="button" class="cp-btn" data-md-wrap="## " title="Título"><span class="material-icons">title</span></button>
-            <button type="button" class="cp-btn" data-md-wrap="**" title="Negrita"><span class="material-icons">format_bold</span></button>
-            <button type="button" class="cp-btn" data-md-wrap="*" title="Cursiva"><span class="material-icons">format_italic</span></button>
-            <button type="button" class="cp-btn" data-md-wrap="- " title="Lista"><span class="material-icons">format_list_bulleted</span></button>
-            <button type="button" class="cp-btn" data-md-wrap="`" title="Código"><span class="material-icons">code</span></button>
-            <button type="button" class="cp-btn" data-md-wrap="[" data-md-close="](https://)" title="Enlace"><span class="material-icons">link</span></button>
+          <button
+            type="button"
+            class="cp-btn"
+            data-md-wrap="## "
+            title="Título"
+          >
+            <span class="material-icons">title</span>
+          </button>
+          <button
+            type="button"
+            class="cp-btn"
+            data-md-wrap="**"
+            title="Negrita"
+          >
+            <span class="material-icons">format_bold</span>
+          </button>
+          <button type="button" class="cp-btn" data-md-wrap="*" title="Cursiva">
+            <span class="material-icons">format_italic</span>
+          </button>
+          <button type="button" class="cp-btn" data-md-wrap="- " title="Lista">
+            <span class="material-icons">format_list_bulleted</span>
+          </button>
+          <button type="button" class="cp-btn" data-md-wrap="`" title="Código">
+            <span class="material-icons">code</span>
+          </button>
+          <button
+            type="button"
+            class="cp-btn"
+            data-md-wrap="["
+            data-md-close="](https://)"
+            title="Enlace"
+          >
+            <span class="material-icons">link</span>
+          </button>
         </div>
         <div class="channel-editor-layout" id="channelEditorLayout">
-            <div class="channel-editor-pane" id="channelEditorEditPane">
-                <textarea id="channelEditorTextarea" class="channel-editor-textarea" spellcheck="false" aria-label="Contenido del documento"></textarea>
+          <div class="channel-editor-pane" id="channelEditorEditPane">
+            <textarea
+              id="channelEditorTextarea"
+              class="channel-editor-textarea"
+              spellcheck="false"
+              aria-label="Contenido del documento"
+            ></textarea>
+          </div>
+          <div
+            class="channel-editor-pane channel-editor-preview-pane"
+            id="channelEditorPreviewPane"
+          >
+            <div class="channel-editor-preview-label">
+              Vista previa ·
+              <span id="channelEditorPreviewLabel">Markdown</span>
             </div>
-            <div class="channel-editor-pane channel-editor-preview-pane" id="channelEditorPreviewPane">
-                <div class="channel-editor-preview-label">Vista previa · <span id="channelEditorPreviewLabel">Markdown</span></div>
-                <div id="channelEditorPreview" class="markdown-preview"></div>
-            </div>
+            <div id="channelEditorPreview" class="markdown-preview"></div>
+          </div>
         </div>
         <div class="channel-editor-footer">
-            <a class="ch-btn" id="channelEditorExplorerLink" href="{% url 'files.index' %}">
-                <span class="material-icons" aria-hidden="true">folder_open</span><span>Abrir en explorador</span>
-            </a>
-            <span class="channel-editor-hint">Guardado manual · Ctrl/Cmd + S</span>
+          <a
+            class="ch-btn"
+            id="channelEditorExplorerLink"
+            href="{% url 'files.index' %}"
+          >
+            <span class="material-icons" aria-hidden="true">folder_open</span
+            ><span>Abrir en explorador</span>
+          </a>
+          <span class="channel-editor-hint"
+            >Guardado manual · Ctrl/Cmd + S</span
+          >
         </div>
+      </div>
     </div>
-</div>
 
-<!-- Navegación inferior móvil -->
-<nav class="channel-mobile-nav" aria-label="Canales móviles">
-    <a class="channel-nav-item active" href="#inicio" data-tab="inicio"><span class="material-icons" aria-hidden="true">home</span><span>Inicio</span></a>
-    <a class="channel-nav-item" href="#music" data-tab="music"><span class="material-icons" aria-hidden="true">music_note</span><span>Música</span></a>
-    <a class="channel-nav-item" href="#videos" data-tab="videos"><span class="material-icons" aria-hidden="true">movie</span><span>Videos</span></a>
-    <a class="channel-nav-item" href="#images" data-tab="images"><span class="material-icons" aria-hidden="true">photo_library</span><span>Fotos</span></a>
-    <a class="channel-nav-item" href="#documents" data-tab="documents"><span class="material-icons" aria-hidden="true">description</span><span>Docs</span></a>
-</nav>
+    <!-- Navegación inferior móvil -->
+    <nav class="channel-mobile-nav" aria-label="Canales móviles">
+      <a class="channel-nav-item active" href="#inicio" data-tab="inicio"
+        ><span class="material-icons" aria-hidden="true">home</span
+        ><span>Inicio</span></a
+      >
+      <a class="channel-nav-item" href="#music" data-tab="music"
+        ><span class="material-icons" aria-hidden="true">music_note</span
+        ><span>Música</span></a
+      >
+      <a class="channel-nav-item" href="#videos" data-tab="videos"
+        ><span class="material-icons" aria-hidden="true">movie</span
+        ><span>Videos</span></a
+      >
+      <a class="channel-nav-item" href="#images" data-tab="images"
+        ><span class="material-icons" aria-hidden="true">photo_library</span
+        ><span>Fotos</span></a
+      >
+      <a class="channel-nav-item" href="#documents" data-tab="documents"
+        ><span class="material-icons" aria-hidden="true">description</span
+        ><span>Docs</span></a
+      >
+    </nav>
 
-<div class="channel-status" id="channelStatus" role="status" aria-live="polite"></div>
+    <div
+      class="channel-status"
+      id="channelStatus"
+      role="status"
+      aria-live="polite"
+    ></div>
 
-<script src="{% static 'js/api.js' %}?v=2"></script>
-<script src="{% static 'js/player.js' %}?v=3"></script>
-<script src="{% static 'js/galleries.js' %}?v=2"></script>
-<script src="{% static 'js/editor.js' %}?v=2"></script>
-<script src="{% static 'js/channel.js' %}?v=9"></script>
-</body>
+    <script src="{% static 'js/api.js' %}?v=2"></script>
+    <script src="{% static 'js/player.js' %}?v=3"></script>
+    <script src="{% static 'js/galleries.js' %}?v=2"></script>
+    <script src="{% static 'js/editor.js' %}?v=2"></script>
+    <script src="{% static 'js/channel.js' %}?v=9"></script>
+  </body>
 </html>
