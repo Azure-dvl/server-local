@@ -322,28 +322,40 @@
     align-items: center;
     justify-content: center;
     gap: 10px;
+    padding: 8px;
     background: rgba(11, 15, 23, 0.55);
     opacity: 0;
     transition: opacity 0.18s;
+    flex-wrap: nowrap;
 }
 .media-card:hover .card-hover-actions,
 .media-card:focus-within .card-hover-actions { opacity: 1; }
 .card-action.round {
     width: 40px;
     height: 40px;
+    min-width: 40px;
     border: none;
     border-radius: 999px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    flex: 0 0 40px;
+    padding: 0;
+    margin: 0;
+    line-height: 1;
     background: rgba(15, 22, 34, 0.9);
     color: var(--text);
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    vertical-align: middle;
 }
+.card-action.round:hover { background: rgba(35, 48, 69, 0.98); transform: scale(1.04); }
 .card-action.round.primary {
     background: linear-gradient(135deg, var(--accent), var(--accent-2));
     color: #fff;
 }
-.card-action.round .material-icons { font-size: 22px; }
+.card-action.round .material-icons { font-size: 22px; line-height: 1; display: block; }
 .inline-link { color: var(--accent); text-decoration: underline; }
 .card-body { padding: 10px 12px 12px; }
 .card-name {
@@ -831,7 +843,7 @@
         padding: 8px;
         background: linear-gradient(transparent 45%, rgba(11, 15, 23, 0.9));
     }
-    .card-action.round { width: 34px; height: 34px; }
+    .card-action.round { width: 34px; height: 34px; min-width: 34px; flex: 0 0 34px; }
     .card-action.round .material-icons { font-size: 18px; }
 }
 
