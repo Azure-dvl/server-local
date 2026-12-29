@@ -176,7 +176,7 @@ a:hover {
     word-break: break-word;
 }
 .breadcrumbs-home {
-    color: #64748b;
+    color: var(--muted);
 }
 .breadcrumb-separator {
     color: #94a3b8;
@@ -195,7 +195,7 @@ a:hover {
     color: #1e3a8a;
 }
 .current-folder.muted {
-    background: #f8fafc;
+    background: var(--surface-2);
     border-color: var(--border);
     color: var(--muted);
 }
@@ -213,7 +213,7 @@ a:hover {
     border-radius: var(--radius) var(--radius) 0 0;
     padding: 14px 16px;
     border-bottom: 1px solid var(--border);
-    background: #fbfdff;
+    background: var(--surface-2);
 }
 .panel-header h2 {
     margin: 0;
@@ -221,7 +221,7 @@ a:hover {
     display: flex;
     align-items: center;
     gap: 8px;
-    color: #334155;
+    color: var(--text);
 }
 .table-wrap {
     width: 100%;
@@ -235,19 +235,19 @@ a:hover {
 .files-table th, .files-table td {
     padding: 12px 14px;
     text-align: left;
-    border-bottom: 1px solid #e9eef5;
+    border-bottom: 1px solid var(--border);
     vertical-align: middle;
 }
 .files-table th {
-    background-color: #f8fafc;
+    background-color: var(--surface-2);
     font-weight: 700;
-    color: #475569;
+    color: var(--muted);
     font-size: 13px;
     text-transform: uppercase;
     letter-spacing: 0.02em;
 }
 .files-table tbody tr:hover {
-    background-color: #f8fbff;
+    background-color: var(--surface-2);
 }
 .files-table tbody tr:last-child td {
     border-bottom: none;
@@ -260,7 +260,7 @@ a:hover {
     min-width: 0;
 }
 .item-link, .file-name {
-    color: #1f2937;
+    color: var(--text);
     font-weight: 500;
     word-break: break-word;
 }
@@ -269,7 +269,7 @@ a:hover {
 .col-size {
     width: 130px;
     white-space: nowrap;
-    color: #475569;
+    color: var(--muted);
 }
 .col-actions {
     width: 420px;
@@ -286,31 +286,32 @@ a:hover {
     align-items: center;
     gap: 6px;
     padding: 7px 10px;
-    background: #f8fafc;
-    border-color: #d7e1ec;
-    color: #334155;
+    background: var(--surface-2);
+    border-color: var(--border);
+    color: var(--text);
     font-size: 13px;
     text-decoration: none;
     white-space: nowrap;
 }
 .btn-chip:hover {
-    background: #eef4fb;
+    background: var(--surface-3);
+    border-color: var(--primary);
     text-decoration: none;
 }
 .btn-chip .material-icons {
     font-size: 18px;
 }
 .btn-chip.danger {
-    color: #b91c1c;
-    background: #fff5f5;
-    border-color: #fecaca;
+    color: #fca5a5;
+    background: rgba(239,68,68,0.12);
+    border-color: rgba(239,68,68,0.45);
 }
 .btn-chip.danger:hover {
-    background: #fee2e2;
+    background: rgba(239,68,68,0.22);
 }
 
 .folder-icon { color: #f59e0b; }
-.file-icon { color: #64748b; }
+.file-icon { color: var(--muted); }
 .video-icon { color: #dc2626; }
 .md-icon { color: #2563eb; }
 
@@ -338,9 +339,9 @@ a:hover {
     border: 1px solid transparent;
     font-size: 14px;
 }
-.status-message.info { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
-.status-message.success { background: #f0fdf4; color: #166534; border-color: #bbf7d0; }
-.status-message.error { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+.status-message.info { background: rgba(59,130,246,0.14); color: #93c5fd; border-color: rgba(59,130,246,0.45); }
+.status-message.success { background: rgba(34,197,94,0.14); color: #86efac; border-color: rgba(34,197,94,0.45); }
+.status-message.error { background: rgba(239,68,68,0.14); color: #fca5a5; border-color: rgba(239,68,68,0.45); }
 
 /* Modals */
 .modal-overlay {
@@ -348,19 +349,20 @@ a:hover {
     position: fixed;
     z-index: 1000;
     inset: 0;
-    background-color: rgba(15, 23, 42, 0.55);
+    background-color: rgba(4, 7, 12, 0.82);
     padding: 16px;
     align-items: center;
     justify-content: center;
     overflow-y: auto;
 }
 .modal-card {
-    background: #fff;
+    background: var(--surface);
+    color: var(--text);
     border-radius: 12px;
     width: 100%;
     max-width: 640px;
-    box-shadow: 0 20px 40px rgba(0,0,0,0.25);
-    border: 1px solid rgba(255,255,255,0.3);
+    box-shadow: var(--shadow);
+    border: 1px solid var(--border);
     margin: auto;
 }
 .modal-card.modal-video {
@@ -413,7 +415,7 @@ a:hover {
     margin-bottom: 6px;
     font-size: 13px;
     font-weight: 600;
-    color: #475569;
+    color: var(--muted);
 }
 .field-label-row {
     display: flex;
@@ -425,7 +427,7 @@ a:hover {
 .text-input {
     width: 100%;
     padding: 10px 12px;
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--border);
     border-radius: 8px;
     font: inherit;
     font-size: 14px;
@@ -445,11 +447,11 @@ a:hover {
     padding: 14px;
     border: 1px dashed #94a3b8;
     border-radius: 10px;
-    background: #f8fafc;
+    background: var(--surface-2);
     cursor: pointer;
-    color: #334155;
+    color: var(--text);
 }
-.file-picker:hover { background: #f1f5f9; }
+.file-picker:hover { background: var(--surface-3); }
 .file-picker input[type="file"] {
     display: none;
 }
@@ -503,12 +505,12 @@ a:hover {
     width: 100%;
     min-height: 55vh;
     resize: vertical;
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--border);
     border-radius: 8px;
     padding: 12px;
     font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
     color: #111827;
-    background: #fff;
+    background: var(--surface);
 }
 .markdown-preview {
     min-height: 55vh;
@@ -517,7 +519,7 @@ a:hover {
     border: 1px solid var(--border);
     border-radius: 8px;
     padding: 14px;
-    background: #fcfcfd;
+    background: var(--surface-2);
 }
 .markdown-preview h1,
 .markdown-preview h2,
@@ -541,14 +543,14 @@ a:hover {
 }
 .markdown-preview ul, .markdown-preview ol { padding-left: 1.4em; }
 .markdown-preview code {
-    background: #f1f5f9;
+    background: var(--surface-3);
     padding: 0.1em 0.35em;
     border-radius: 4px;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 0.92em;
 }
 .markdown-preview pre {
-    background: #0f172a;
+    background: #0a101a;
     color: #e5e7eb;
     padding: 12px;
     border-radius: 8px;
@@ -562,7 +564,7 @@ a:hover {
 .markdown-preview blockquote {
     border-left: 4px solid #cbd5e1;
     padding-left: 12px;
-    color: #475569;
+    color: var(--muted);
 }
 .markdown-preview a { color: #2563eb; }
 .preview-empty { color: var(--muted); }
@@ -605,7 +607,7 @@ a:hover {
     .files-table { min-width: 0; }
     .files-table thead { display: none; }
     .files-table tbody tr {
-        border-bottom: 1px solid #e5eaf1;
+        border-bottom: 1px solid var(--border);
         padding: 10px 12px;
     }
     .files-table tbody tr:last-child { border-bottom: none; }
@@ -618,7 +620,7 @@ a:hover {
         display: block;
         font-size: 11px;
         font-weight: 700;
-        color: #64748b;
+        color: var(--muted);
         text-transform: uppercase;
         margin-bottom: 4px;
         letter-spacing: 0.02em;
@@ -694,7 +696,7 @@ a:hover {
     align-items: center;
 }
 .row-menu .menu-trigger {
-    color: #475569;
+    color: var(--muted);
     padding: 5px;
 }
 .row-menu-dropdown {
@@ -704,7 +706,7 @@ a:hover {
     right: 0;
     z-index: 400;
     min-width: 165px;
-    background: #fff;
+    background: var(--surface);
     border: 1px solid #d7e1ec;
     border-radius: 10px;
     box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
@@ -718,18 +720,18 @@ a:hover {
     width: 100%;
     border: none;
     background: transparent;
-    color: #334155;
+    color: var(--text);
     text-align: left;
     padding: 8px 10px;
     border-radius: 7px;
     font-size: 13px;
     cursor: pointer;
 }
-.row-menu-dropdown button:hover { background: #eef4fb; }
-.row-menu-dropdown button .material-icons { font-size: 18px; color: #64748b; }
-.row-menu-dropdown button.danger { color: #b91c1c; }
-.row-menu-dropdown button.danger .material-icons { color: #b91c1c; }
-.row-menu-dropdown button.danger:hover { background: #fee2e2; }
+.row-menu-dropdown button:hover { background: var(--surface-3); }
+.row-menu-dropdown button .material-icons { font-size: 18px; color: var(--muted); }
+.row-menu-dropdown button.danger { color: #fca5a5; }
+.row-menu-dropdown button.danger .material-icons { color: #fca5a5; }
+.row-menu-dropdown button.danger:hover { background: rgba(239,68,68,0.18); }
 
 .create-choice-list { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
 .create-choice-btn {
@@ -750,7 +752,7 @@ a:hover {
     align-items: center;
     gap: 8px;
     font-size: 13px;
-    color: #334155;
+    color: var(--text);
     margin: 6px 0;
 }
 .radio-option input { accent-color: var(--primary); }
